@@ -506,7 +506,8 @@
 
   const kindTitle = (kinds, id) => (kinds.find((k) => k.id === id) || {}).title || "";
 
-  function trackRow(m, kinds, q) {
+  // aside: оң жақтағы белгінің орнына басқа HTML (мысалы, ұқсастық пайызы)
+  function trackRow(m, kinds, q, aside) {
     const meta = [
       m.author ? highlight(m.author, q) : "",
       m.region ? highlight(m.region, q) : "",
@@ -523,7 +524,7 @@
           <a class="track__title" href="#/an-kui/${encodeURIComponent(m.id)}">${highlight(m.title, q)}</a>
           <p class="track__meta">${meta}</p>
         </div>
-        <span class="track__tag">${esc(kindTitle(kinds, m.kind))}${m.instrument ? " · " + esc(m.instrument) : ""}</span>
+        ${aside || `<span class="track__tag">${esc(kindTitle(kinds, m.kind))}${m.instrument ? " · " + esc(m.instrument) : ""}</span>`}
       </li>`;
   }
 
@@ -536,7 +537,9 @@
       q: query.get("q") || "",
       kind: query.get("kind") || "",
       author: query.get("author") || "",
-      region: query.get("region") || ""
+      region: query.get("region") || "",
+      from: Number(query.get("from")) || null,
+      to: Number(query.get("to")) || null
     };
     main.innerHTML = `
       <div class="page">
@@ -566,6 +569,22 @@
                 <span class="result-count" id="mCount" aria-live="polite"></span>
               </div>
             </div>
+            <section class="atlas" aria-label="Аймақтар картасы және уақыт сызығы">
+              <div class="atlas__map" id="atlasMap"><p class="muted small">Карта жүктелуде…</p></div>
+              <div class="atlas__time">
+                <div class="atlas__time-head">
+                  <h2 class="atlas__title">Жазылған жылы</h2>
+                  <span class="atlas__range-label" id="rangeLabel" aria-live="polite"></span>
+                </div>
+                <div class="hist" id="hist" aria-hidden="true"></div>
+                <div class="range" id="range">
+                  <input type="range" id="rFrom" step="10" aria-label="Басталу жылы">
+                  <input type="range" id="rTo" step="10" aria-label="Аяқталу жылы">
+                </div>
+                <div class="range__ends"><span id="rMin"></span><button type="button" class="link-btn" id="rReset" hidden>Барлық уақыт</button><span id="rMax"></span></div>
+              </div>
+              <p class="atlas__note" id="atlasNote"></p>
+            </section>
             <ol class="tracks" id="tracks"><li class="tracks__status">Жүктелуде…</li></ol>
             <div class="more" id="mMore"></div>
             <p class="photo-credit" style="margin-top:32px">Аудио жазбалар: <a href="https://altynqor.com/audios/57" target="_blank" rel="noopener noreferrer">Altyn Qor</a>, Қазақ телевизиясы мен радиосының алтын қоры.</p>
@@ -583,10 +602,142 @@
     let facetsReady = false;
     let req = 0;
 
-    function syncUrl() {
+    function params() {
       const p = new URLSearchParams();
       ["q", "kind", "author", "region"].forEach((k) => state[k] && p.set(k, state[k]));
+      if (state.from) p.set("from", state.from);
+      if (state.to) p.set("to", state.to);
+      return p;
+    }
+
+    function syncUrl() {
+      const p = params();
       history.replaceState(null, "", "#/an-kui" + (p.toString() ? "?" + p : ""));
+    }
+
+    // ---------- Карта және уақыт сызығы ----------
+    const mapEl = document.getElementById("atlasMap");
+    const histEl = document.getElementById("hist");
+    const rFrom = document.getElementById("rFrom");
+    const rTo = document.getElementById("rTo");
+    const rangeLabel = document.getElementById("rangeLabel");
+    const rReset = document.getElementById("rReset");
+    let regions = [];
+    let timeline = null;
+    let mapReady = false;
+
+    async function drawMap() {
+      let geo;
+      try { geo = await loadKzMap(); } catch { mapEl.innerHTML = `<p class="muted small">Карта жүктелмеді.</p>`; return; }
+      if (token !== navToken) return;
+      const [, , w, h] = geo.viewBox.split(" ").map(Number);
+      mapEl.innerHTML = `
+        <svg viewBox="${geo.viewBox}" role="img" aria-label="Қазақстан аймақтары">
+          ${geo.regions.map((r) => `<path class="rg" data-macro="${r.macro}" d="${r.d}"><title>${esc(r.name)}</title></path>`).join("")}
+        </svg>
+        ${Object.entries(geo.centers).map(([id, [x, y]]) => `
+          <button type="button" class="atlas__label" data-macro="${id}" aria-pressed="false" style="left:${(x / w) * 100}%;top:${(y / h) * 100}%">
+            <span class="atlas__name"></span><span class="atlas__n">0</span>
+          </button>`).join("")}`;
+      mapEl.addEventListener("click", (ev) => {
+        const t = ev.target.closest("[data-macro]");
+        if (!t) return;
+        const r = regions.find((x) => x.id === t.dataset.macro);
+        if (!r) return;
+        state.region = state.region === r.title ? "" : r.title;
+        fRegion.value = state.region;
+        update();
+      });
+      mapReady = true;
+      paintMap();
+    }
+
+    function paintMap() {
+      if (!mapReady || !regions.length) return;
+      const active = (regions.find((r) => r.title === state.region) || {}).id || "";
+      mapEl.classList.toggle("has-active", !!active);
+      const svg = mapEl.querySelector("svg");
+      mapEl.querySelectorAll(".rg").forEach((p) => {
+        const on = p.dataset.macro === active;
+        p.classList.toggle("is-active", on);
+        if (on) svg.appendChild(p); // белсенді аймақтың шекарасы көршілерінің үстінде тұрсын
+      });
+      mapEl.querySelectorAll(".atlas__label").forEach((b) => {
+        const r = regions.find((x) => x.id === b.dataset.macro) || { short: "", count: 0 };
+        b.querySelector(".atlas__name").textContent = r.short;
+        b.querySelector(".atlas__n").textContent = r.count;
+        b.classList.toggle("is-empty", !r.count);
+        b.setAttribute("aria-pressed", String(b.dataset.macro === active));
+        b.setAttribute("aria-label", `${r.title}: ${r.count} шығарма`);
+      });
+    }
+
+    // Сырғытпа онжылдықтың басталу жылымен жұмыс істейді: lo..hi = [1840, 1860] → 1840–1869
+    const lastDecade = () => timeline.max - 10;
+    const curFrom = () => (state.from == null ? timeline.min : Math.floor(state.from / 10) * 10);
+    const curTo = () => (state.to == null ? lastDecade() : Math.floor(state.to / 10) * 10);
+
+    function paintTime() {
+      if (!timeline) return;
+      const max = Math.max(1, ...timeline.bins.map((b) => b.count));
+      const lo = curFrom(), hi = curTo();
+      histEl.innerHTML = timeline.bins.map((b) => {
+        const on = b.from >= lo && b.from <= hi;
+        return `<button type="button" class="hist__bar${on ? " is-on" : ""}" data-decade="${b.from}" tabindex="-1" title="${b.from}–${b.from + 9}: ${b.count}">
+          <span style="height:${b.count ? Math.max(4, (b.count / max) * 100) : 0}%"></span></button>`;
+      }).join("");
+      for (const r of [rFrom, rTo]) { r.min = timeline.min; r.max = lastDecade(); }
+      rFrom.value = lo; rTo.value = hi;
+      const pct = (v) => String((v - timeline.min) / (lastDecade() - timeline.min));
+      const rangeEl = document.getElementById("range");
+      rangeEl.style.setProperty("--lo", pct(lo));
+      rangeEl.style.setProperty("--hi", pct(hi));
+      rangeEl.style.setProperty("--n", timeline.bins.length);
+      document.getElementById("rMin").textContent = timeline.min;
+      document.getElementById("rMax").textContent = timeline.max;
+      const all = state.from == null && state.to == null;
+      rangeLabel.textContent = all ? "Барлық уақыт" : `${lo}–${hi + 9} жж.`;
+      rReset.hidden = all;
+    }
+
+    function setRange(lo, hi) {
+      if (lo > hi) [lo, hi] = [hi, lo];
+      state.from = lo <= timeline.min ? null : lo;
+      state.to = hi >= lastDecade() ? null : hi + 9;
+      paintTime();
+    }
+
+    let rangeTimer;
+    const onRange = (ev) => {
+      let lo = Number(rFrom.value), hi = Number(rTo.value);
+      if (lo > hi) { if (ev.target === rFrom) lo = hi; else hi = lo; }
+      setRange(lo, hi);
+      clearTimeout(rangeTimer);
+      rangeTimer = setTimeout(update, 180);
+    };
+    rFrom.addEventListener("input", onRange);
+    rTo.addEventListener("input", onRange);
+    histEl.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-decade]");
+      if (!b) return;
+      const d = Number(b.dataset.decade);
+      if (curFrom() === d && curTo() === d) setRange(timeline.min, lastDecade());
+      else setRange(d, d);
+      update();
+    });
+    rReset.addEventListener("click", () => { setRange(timeline.min, lastDecade()); update(); });
+
+    function renderAtlas(res) {
+      regions = res.regions || [];
+      timeline = res.timeline || null;
+      paintMap();
+      paintTime();
+      const notes = [];
+      if (res.noRegion) notes.push(`аймағы белгісіз: ${res.noRegion}`);
+      if (timeline && timeline.undated) notes.push(`жазылған жылы белгісіз: ${timeline.undated}`);
+      document.getElementById("atlasNote").innerHTML =
+        `Аймақ көбіне автор бойынша анықталды${notes.length ? " (" + notes.join(", ") + ")" : ""}. ` +
+        `Карта: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>, ODbL. Қазіргі облыстар (Абай, Жетісу, Ұлытау облыстарымен).`;
     }
 
     function setKindChips() {
@@ -594,7 +745,7 @@
     }
 
     function buildFacets(res) {
-      kinds = res.facets.kinds;
+      kinds = res.facets.kinds.filter((k) => k.count); // бос түрлер (мысалы, «Ән 0») көрсетілмейді
       fAuthor.insertAdjacentHTML("beforeend", res.facets.authors.map((a) => `<option ${a === state.author ? "selected" : ""}>${esc(a)}</option>`).join(""));
       fRegion.insertAdjacentHTML("beforeend", res.facets.regions.map((a) => `<option ${a === state.region ? "selected" : ""}>${esc(a)}</option>`).join(""));
       kindsEl.innerHTML =
@@ -608,8 +759,7 @@
 
     async function load() {
       const my = ++req;
-      const p = new URLSearchParams();
-      ["q", "kind", "author", "region"].forEach((k) => state[k] && p.set(k, state[k]));
+      const p = params();
       let res;
       try {
         res = await api("/api/music?" + p);
@@ -619,6 +769,7 @@
       }
       if (my !== req || token !== navToken) return;
       if (!facetsReady) { facetsReady = true; buildFacets(res); }
+      renderAtlas(res);
       document.getElementById("mCount").textContent = `${res.items.length} шығарма`;
       lastItems = res.items;
       shown = PAGE;
@@ -644,7 +795,7 @@
     function update() { syncUrl(); load(); }
 
     function resetAll() {
-      Object.assign(state, { q: "", kind: "", author: "", region: "" });
+      Object.assign(state, { q: "", kind: "", author: "", region: "", from: null, to: null });
       input.value = ""; clear.hidden = true; fAuthor.value = ""; fRegion.value = "";
       setKindChips();
       update();
@@ -659,9 +810,17 @@
     fAuthor.addEventListener("change", () => { state.author = fAuthor.value; update(); });
     fRegion.addEventListener("change", () => { state.region = fRegion.value; update(); });
 
+    drawMap();
     load();
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); clearTimeout(rangeTimer); };
   }
+
+  let kzMap = null;
+  const loadKzMap = () =>
+    (kzMap ||= fetch("assets/kz-regions.json").then((r) => {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).catch((e) => { kzMap = null; throw e; }));
 
   async function pageMusicItem(id) {
     const token = navToken;
@@ -709,6 +868,18 @@
             </article>
           </div>
         </div>
+        ${res.similar && res.similar.length ? `
+        <section class="section" id="similar">
+          <div class="container">
+            <div class="section__head"><div><span class="kicker">Дыбысы бойынша</span><h2>Ұқсас күйлер</h2>
+              <p class="muted small similar__hint">Тембр, лад және ырғақ бойынша салыстырылды. Пайыз — дыбысының ұқсастығы.</p></div></div>
+            <ol class="tracks">${res.similar.map((x) => trackRow(x, res.kinds, "", `
+              <span class="sim" title="Дыбысының ұқсастығы: ${x.similarity}%" aria-label="Ұқсастығы ${x.similarity} пайыз">
+                <span class="sim__bar" aria-hidden="true"><span style="width:${x.similarity}%"></span></span>
+                <span class="sim__pct">${x.similarity}%</span>
+              </span>`)).join("")}</ol>
+          </div>
+        </section>` : ""}
         <section class="section" id="moreByAuthor" hidden>
           <div class="container">
             <div class="section__head"><div><span class="kicker">Ән-күй</span><h2>${esc(m.author)}: басқа шығармалары</h2></div></div>

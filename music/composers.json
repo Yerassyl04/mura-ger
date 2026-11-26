@@ -1,0 +1,25 @@
+{
+  "note": "Автор → аймақ пен өмір жылдары. music.json жазбасында region/authorYears бос болса, осы жерден алынады. verified: false болса, мамандан тексеру керек.",
+  "regions": [
+    { "id": "west", "title": "Батыс Қазақстан", "short": "Батыс" },
+    { "id": "north", "title": "Солтүстік Қазақстан", "short": "Солтүстік" },
+    { "id": "center", "title": "Орталық Қазақстан", "short": "Орталық" },
+    { "id": "east", "title": "Шығыс Қазақстан", "short": "Шығыс" },
+    { "id": "south", "title": "Оңтүстік Қазақстан", "short": "Оңтүстік" }
+  ],
+  "composers": {
+    "Құрманғазы Сағырбайұлы": { "region": "west", "years": [1818, 1889], "school": "төкпе", "verified": true },
+    "Дәулеткерей Шығайұлы": { "region": "west", "years": [1820, 1887], "school": "төкпе", "verified": true },
+    "Дина Нұрпейісова": { "region": "west", "years": [1861, 1955], "school": "төкпе", "verified": true },
+    "Махамбет": { "region": "west", "years": [1803, 1846], "verified": true },
+    "Тәттімбет Қазанғапұлы": { "region": "center", "years": [1815, 1862], "school": "шертпе", "verified": true },
+    "Ықылас Дүкенұлы": { "region": "center", "years": [1843, 1916], "instrument": "Қобыз", "verified": true },
+    "Қазанғап": { "region": "south", "years": [1854, 1927], "school": "Сыр бойы", "verified": true },
+    "Сүгір": { "region": "south", "years": [1882, 1961], "school": "Сыр бойы", "verified": true },
+    "Кенен": { "region": "south", "years": [1884, 1976], "verified": true },
+    "Ақан сері Қорамсаұлы": { "region": "north", "years": [1843, 1913], "verified": true },
+    "Біржан сал Қожағұлұлы": { "region": "north", "years": [1834, 1897], "verified": true },
+    "Абай Құнанбайұлы": { "region": "east", "years": [1845, 1904], "verified": true },
+    "Тоқа": { "region": "south", "years": null, "school": "Сыр бойы", "verified": false }
+  }
+}

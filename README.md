@@ -24,7 +24,11 @@ data/
   sections.json   — list of cultural sections
   mura.db         — database (created automatically, not committed to git)
 catalog/          — national clothing collection: data and photos from e-museum.kz
-music/            — songs and kuis: music.json and the audio/ folder
+music/            — songs and kuis: music.json, composers.json (composer → region and years) and the audio/ folder
+assets/kz-regions.json — map of Kazakhstan's current regions (17 oblasts + 3 cities, Kazakh names) for the songs and kuis page. © OpenStreetMap contributors, ODbL
+tools/build_map.py — rebuilds the map from OpenStreetMap: python tools/build_map.py (Python 3.9+, no extra packages)
+tools/build_similar.py — computes "Similar kuis" (music/similar.json) from the audio: timbre, mode and rhythm features.
+                  Needs: python -m pip install numpy soundfile
 index.html        — page shell: header, navigation, footer
 css/styles.css    — styles
 js/app.js         — routing, pages, search, filters, favorites, audio player
@@ -36,8 +40,8 @@ js/tryon.js       — old try-on prototype; not used. Virtual try-on is on each 
 |---|---|
 | `GET /api/sections` | Cultural sections |
 | `GET /api/catalog` | The full national clothing collection |
-| `GET /api/music?q=&kind=&author=&region=` | Songs and kuis, with search and filters |
-| `GET /api/music/:id` | A single piece |
+| `GET /api/music?q=&kind=&author=&region=&from=&to=` | Songs and kuis, with search and filters. `from`/`to` filter by recording year. Also returns counts per region (for the map) and per decade (for the timeline) |
+| `GET /api/music/:id` | A single piece, plus `similar`: the most similar kuis by sound with `similarity` in percent |
 
 ## Editing the data
 The source data lives in JSON files: `data/sections.json`, `catalog/catalog.json`, `music/music.json`.
@@ -52,5 +56,5 @@ Edit a file and restart the server. The database detects the change and updates 
 3. Add a table in `server/db.js` and an API route in `server/api.js`.
 4. Add the section's page in `js/app.js`.
 
-## Privacy
+## Privacy 
 - Favorites are stored in `localStorage`, only on the user's own device.

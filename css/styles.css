@@ -529,3 +529,92 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; cu
 .music-audio { width: 100%; margin-top: 16px; }
 .tryon-block { margin-top: 8px; padding: 24px; border: 1px solid rgba(245, 225, 27, .35); border-radius: var(--radius); background: rgba(245, 225, 27, .05); scroll-margin-top: calc(var(--header-h) + 24px); }
 .tryon-block h2 { margin-top: 0; }
+
+/* ---------- Ән-күй: аймақтар картасы және уақыт сызығы ---------- */
+:root {
+  --map-fill: #34322e;          /* барлық аймаққа бір түс */
+  --map-fill-hover: #3d3a35;
+  --map-border: rgba(216, 173, 85, 0.5);  /* шекаралар сәл жылырақ */
+}
+.atlas {
+  display: grid; gap: 20px; margin: 0 0 32px; padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2);
+}
+.atlas__map { position: relative; width: 100%; max-width: 880px; margin: 0 auto; min-height: 120px; }
+.atlas__map svg { width: 100%; height: auto; overflow: visible; }
+.rg {
+  fill: var(--map-fill); stroke: var(--map-border); stroke-width: 1; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .25s var(--ease), stroke .25s var(--ease);
+}
+.rg:hover { fill: var(--map-fill-hover); }
+.rg.is-active { fill: var(--map-fill-hover); stroke: var(--gold); stroke-width: 2; }
+.atlas__label {
+  position: absolute; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 4px; border: 0; background: none; cursor: pointer; line-height: 1.1;
+}
+.atlas__name { font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); text-shadow: 0 1px 2px #000; }
+.atlas__n {
+  min-width: 36px; padding: 3px 10px; border-radius: 999px; text-align: center;
+  background: rgba(20, 20, 20, .8); border: 1px solid var(--map-border); font-weight: 600; font-size: .92rem;
+  transition: background-color .25s var(--ease), color .25s var(--ease), border-color .25s var(--ease);
+}
+.atlas__label:hover .atlas__n { border-color: var(--gold); }
+.atlas__label[aria-pressed="true"] .atlas__n { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.atlas__label[aria-pressed="true"] .atlas__name { color: var(--text); }
+.atlas__label.is-empty { opacity: .45; }
+@media (max-width: 560px) {
+  .atlas__name { font-size: .6rem; letter-spacing: .06em; }
+  .atlas__n { min-width: 28px; padding: 2px 7px; font-size: .78rem; }
+}
+
+.atlas__time { display: grid; gap: 10px; }
+.atlas__time-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.atlas__range-label { font-weight: 600; font-variant-numeric: tabular-nums; }
+.hist { display: flex; align-items: flex-end; gap: 3px; height: 72px; }
+.hist__bar { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; padding: 0; border: 0; background: none; cursor: pointer; }
+.hist__bar span { display: block; width: 100%; border-radius: 2px 2px 0 0; background: rgba(216, 173, 85, .22); transition: background-color .2s; }
+.hist__bar.is-on span { background: var(--gold); }
+.hist__bar:hover span { background: var(--accent); }
+
+/* Екі тұтқалы сырғытпа: тұтқалар гистограмма бағандарының ортасында тұрады */
+.range { --thumb: 20px; position: relative; height: 28px; margin: 0 calc(100% / var(--n, 18) / 2 - var(--thumb) / 2); }
+.range::before, .range::after {
+  content: ""; position: absolute; top: 50%; height: 4px; transform: translateY(-50%); border-radius: 2px; pointer-events: none;
+}
+.range::before { left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); background: var(--surface-2); }
+.range::after {
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--lo, 0));
+  right: calc(var(--thumb) / 2 + (100% - var(--thumb)) * (1 - var(--hi, 1)));
+  background: var(--gold);
+}
+.range input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; z-index: 1;
+  background: none; pointer-events: none; -webkit-appearance: none; appearance: none;
+}
+.range input::-webkit-slider-runnable-track { background: none; }
+.range input::-moz-range-track { background: none; }
+.range input::-webkit-slider-thumb {
+  -webkit-appearance: none; pointer-events: auto; width: var(--thumb); height: var(--thumb); border-radius: 50%;
+  background: var(--text); border: 3px solid var(--bg-2); box-shadow: 0 0 0 1px var(--gold); cursor: grab;
+}
+.range input::-moz-range-thumb {
+  pointer-events: auto; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--text); border: 3px solid var(--bg-2); box-shadow: 0 0 0 1px var(--gold); cursor: grab;
+}
+.range input:focus-visible { outline: none; }
+.range input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--accent); }
+.range input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--accent); }
+.range__ends { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.link-btn { padding: 4px 0; border: 0; background: none; color: var(--text); cursor: pointer; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; font-size: .9rem; }
+.atlas__note { margin: 0; font-size: .82rem; color: var(--muted); }
+.atlas__note a { color: var(--text); text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.atlas__title { margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: 0; }
+
+/* ---------- Ұқсас күйлер ---------- */
+.similar__hint { margin: 4px 0 0; }
+.sim { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
+.sim__bar { width: 72px; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+.sim__bar span { display: block; height: 100%; background: var(--gold); }
+.sim__pct { min-width: 3.2em; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--gold); }
+@media (max-width: 560px) { .sim__bar { display: none; } }
