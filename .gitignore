@@ -1,0 +1,4 @@
+node_modules/
+data/mura.db
+data/mura.db-*
+*.pdf

@@ -1,0 +1,14 @@
+{
+  "name": "mura",
+  "version": "0.2.0",
+  "private": true,
+  "description": "MURA: қазақ мәдениетінің цифрлық платформасы",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "seed": "node --disable-warning=ExperimentalWarning server/seed.js",
+    "import:altynqor": "node server/import-altynqor.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}
