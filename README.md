@@ -1,56 +1,56 @@
-# MURA — қазақ мәдениетінің цифрлық коллекциясы
+# MURA — a digital collection of Kazakh culture
 
-Ашық бағыттар: ұлттық киім, ән-күй. Жоспарда: зергерлік өнер, ою-өрнек, ұлттық ойындар.
+Available sections: national clothing, songs and kuis (ән-күй). Planned: jewelry, ornament (ою-өрнек), national games.
 
-## Іске қосу
-Node.js 22.13 немесе одан жаңа нұсқасы қажет. Қосымша пакет орнатудың керегі жоқ.
+## Getting started
+Requires Node.js 22.13 or newer. No packages need to be installed.
 
 ```
 npm start
 ```
 
-Содан кейін http://localhost:8000 ашыңыз. Басқа порт: `PORT=3000 npm start`.
+Then open http://localhost:8000. To use a different port: `PORT=3000 npm start`.
 
-`index.html` файлын тікелей ашқанда сайт жұмыс істемейді: деректер серверден алынады.
+Opening `index.html` directly will not work: the site loads its data from the server.
 
-## Құрылымы
+## Project structure
 ```
 server/
-  index.js        — веб-сервер: статикалық файлдар және API
-  api.js          — API маршруттары
-  db.js           — SQLite дерекқоры (node:sqlite), JSON файлдарынан толтырылады
-  seed.js         — дерекқорды қолмен қайта толтыру: npm run seed
+  index.js        — web server: static files and API
+  api.js          — API routes
+  db.js           — SQLite database (node:sqlite), filled from the JSON files
+  seed.js         — rebuild the database manually: npm run seed
 data/
-  sections.json   — мәдени бағыттар тізімі
-  mura.db         — дерекқор (өзі жасалады, git-ке қосылмайды)
-catalog/          — ұлттық киім коллекциясы: e-museum.kz деректері мен фотолары
-music/            — ән-күй: music.json және audio/ қалтасы
-index.html        — каркас: тақырып жолағы, навигация, төменгі бөлік
-css/styles.css    — дизайн
-js/app.js         — маршрутизация, беттер, іздеу, сүзгі, таңдаулылар, ойнатқыш
-js/tryon.js       — киіп көрудің ескі үлгісі; қосылмаған. Виртуалды киіп көру әр киімнің бетінде (#tryon бөлімі)
+  sections.json   — list of cultural sections
+  mura.db         — database (created automatically, not committed to git)
+catalog/          — national clothing collection: data and photos from e-museum.kz
+music/            — songs and kuis: music.json and the audio/ folder
+index.html        — page shell: header, navigation, footer
+css/styles.css    — styles
+js/app.js         — routing, pages, search, filters, favorites, audio player
+js/tryon.js       — old try-on prototype; not used. Virtual try-on is on each clothing item's page (#tryon section)
 ```
 
 ## API
-| Сұрау | Нәтиже |
+| Request | Returns |
 |---|---|
-| `GET /api/sections` | Мәдени бағыттар |
-| `GET /api/catalog` | Ұлттық киім коллекциясы толығымен |
-| `GET /api/music?q=&kind=&author=&region=` | Ән-күй тізімі, іздеу және сүзгі |
-| `GET /api/music/:id` | Бір шығарма |
+| `GET /api/sections` | Cultural sections |
+| `GET /api/catalog` | The full national clothing collection |
+| `GET /api/music?q=&kind=&author=&region=` | Songs and kuis, with search and filters |
+| `GET /api/music/:id` | A single piece |
 
-## Деректерді өзгерту
-Бастапқы деректер JSON файлдарында: `data/sections.json`, `catalog/catalog.json`, `music/music.json`.
-Файлды өзгертіп, серверді қайта іске қосыңыз. Дерекқор өзгерісті өзі байқап, жаңартады.
+## Editing the data
+The source data lives in JSON files: `data/sections.json`, `catalog/catalog.json`, `music/music.json`.
+Edit a file and restart the server. The database detects the change and updates itself.
 
-- Коллекция туралы: [catalog/README.md](catalog/README.md)
-- Ән-күй туралы: [music/README.md](music/README.md)
+- About the collection: [catalog/README.md](catalog/README.md)
+- About songs and kuis: [music/README.md](music/README.md)
 
-## Жаңа мәдени бағыт қосу
-1. `data/sections.json` ішінде бағыттың `status` мәнін `"active"` етіп, `href` жолына бет сілтемесін жазыңыз.
-2. Бағыттың деректерін жеке JSON файлы етіп дайындаңыз (`music/music.json` үлгісімен).
-3. `server/db.js` ішінде кесте қосып, `server/api.js` ішінде API маршрутын жазыңыз.
-4. `js/app.js` ішінде бағыттың бетін қосыңыз.
+## Adding a new cultural section
+1. In `data/sections.json`, set the section's `status` to `"active"` and put the page link in `href`.
+2. Prepare the section's data as its own JSON file (use `music/music.json` as a template).
+3. Add a table in `server/db.js` and an API route in `server/api.js`.
+4. Add the section's page in `js/app.js`.
 
-## Құпиялылық
-- Таңдаулылар `localStorage` ішінде, тек қолданушының құрылғысында сақталады.
+## Privacy
+- Favorites are stored in `localStorage`, only on the user's own device.
