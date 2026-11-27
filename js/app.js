@@ -524,8 +524,93 @@
           <a class="track__title" href="#/an-kui/${encodeURIComponent(m.id)}">${highlight(m.title, q)}</a>
           <p class="track__meta">${meta}</p>
         </div>
-        ${aside || `<span class="track__tag">${esc(kindTitle(kinds, m.kind))}${m.instrument ? " · " + esc(m.instrument) : ""}</span>`}
+        ${aside || `<span class="track__tag">${esc(kindTitle(kinds, m.kind))}</span>`}
       </li>`;
+  }
+
+  const simAside = (pct, label) => `
+    <span class="sim" title="${label}: ${pct}%" aria-label="Ұқсастығы ${pct} пайыз">
+      <span class="sim__bar" aria-hidden="true"><span style="width:${Math.min(100, pct)}%"></span></span>
+      <span class="sim__pct">${pct}%</span>
+    </span>`;
+
+  // «Әуендеп іздеу»: әуен индексі (assets/kui-melody.json) және барлық күйлер, бір рет жүктеледі
+  let humData = null;
+  const loadHumData = () =>
+    (humData ||= Promise.all([
+      fetch("assets/kui-melody.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+      api("/api/music")
+    ]).then(([mel, res]) => ({ index: Hum.decodeIndex(mel), byId: new Map(res.items.map((m) => [m.id, m])), kinds: res.facets.kinds }))
+      .catch((e) => { humData = null; throw e; }));
+
+  const HUM_SECONDS = 15;
+  const micIco = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+  // panel: «Әуендеп іздеу» блогы. Қайтарады: тазалау функциясы
+  function humSearch(panel, isAlive) {
+    let rec = null, gen = 0;
+    const hint = `<p class="muted small hum__hint">Күйдің есіңізде қалған сазын 8–${HUM_SECONDS} секунд ыңылдаңыз немесе «на-на» деп айтыңыз. Тональдығы маңызды емес. Жазба серверге жіберілмейді, барлығы браузерде талданады.</p>`;
+    const head = `<div class="hum__head"><h2 class="hum__title">${micIco} Әуендеп іздеу</h2><button type="button" class="clear hum__close" data-hum="close" aria-label="Жабу">✕</button></div>`;
+    const view = (body) => { if (isAlive()) panel.innerHTML = head + body; };
+    const idle = (msg) => view(`${msg ? `<p class="hum__msg">${msg}</p>` : hint}<button type="button" class="btn btn--accent" data-hum="start">● Жазуды бастау</button>`);
+
+    async function start() {
+      const my = ++gen;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        idle("Микрофон тек https немесе localhost арқылы ашылғанда жұмыс істейді.");
+        return;
+      }
+      loadHumData().catch(() => {}); // жазу кезінде индекс жүктеле берсін
+      view(`<p class="hum__msg">Тыңдап тұрмын… <span class="hum__sec" id="humSec">0 / ${HUM_SECONDS} с</span></p>
+        <div class="hum__level" aria-hidden="true"><span id="humLevel"></span></div>
+        <button type="button" class="btn btn--ghost" data-hum="stop" id="humStop" disabled>■ Тоқтату</button>`);
+      rec = Hum.record({
+        seconds: HUM_SECONDS,
+        onLevel: (v) => { const el = document.getElementById("humLevel"); if (el) el.style.width = Math.round(v * 100) + "%"; },
+        onTick: (s) => {
+          const el = document.getElementById("humSec"); if (el) el.textContent = `${Math.floor(s)} / ${HUM_SECONDS} с`;
+          const b = document.getElementById("humStop"); if (b && s >= 3) b.disabled = false;
+        }
+      });
+      let audio;
+      try { audio = await rec.done; } catch (err) {
+        rec = null;
+        if (my !== gen) return;
+        idle(err && err.name === "NotAllowedError" ? "Микрофонға рұқсат берілмеді. Браузердің мекенжай жолағынан рұқсат беріңіз." : "Микрофон табылмады немесе қосылмады.");
+        return;
+      }
+      rec = null;
+      if (my !== gen || !isAlive()) return;
+      view(`<p class="hum__msg">Талдануда…</p>`);
+      await new Promise((r) => setTimeout(r, 30)); // «Талдануда» жазуы көрінсін
+      let data;
+      try { data = await loadHumData(); } catch { if (my === gen) idle("Әуен индексі жүктелмеді. Серверді тексеріңіз."); return; }
+      if (my !== gen) return;
+      const notes = Hum.notesFromAudio(audio.samples, audio.sr);
+      if (notes.length < Hum.MIN_QUERY_NOTES) {
+        idle(`Әуен анықталмады (${notes.length} нота). Қаттырақ және ноталарды созып, кемінде 8 секунд ыңылдап көріңіз.`);
+        return;
+      }
+      const found = Hum.search(data.index, notes, 5).map((r) => ({ ...data.byId.get(r.id), similarity: r.similarity })).filter((m) => m.id);
+      // Сенімділік: бірінші орын қалғандарынан айқын озуы керек (пайыздың өзі емес, айырмасы маңызды)
+      const weak = found.length < 2 || found[0].similarity - found[found.length - 1].similarity < 8;
+      view(`<p class="hum__msg">${notes.length} нота танылды. ${weak ? "Сенімділік төмен: дәлірек немесе ұзағырақ ыңылдап көріңіз." : "Ең ұқсас күйлер:"}</p>
+        <ol class="tracks hum__results">${found.map((m) => trackRow(m, data.kinds, "", simAside(m.similarity, "Әуенінің ұқсастығы"))).join("")}</ol>
+        <button type="button" class="btn btn--ghost" data-hum="start">● Қайта жазу</button>`);
+      Player.sync();
+    }
+
+    panel.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-hum]");
+      if (!b) return;
+      if (b.dataset.hum === "start") start();
+      else if (b.dataset.hum === "stop" && rec) rec.stop();
+      else if (b.dataset.hum === "close") { gen++; if (rec) rec.stop(); panel.hidden = true; }
+    });
+    return {
+      open: () => { panel.hidden = false; if (!rec) idle(); panel.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
+      destroy: () => { gen++; if (rec) rec.stop(); }
+    };
   }
 
   function pageMusic(query) {
@@ -563,12 +648,14 @@
                   <select class="select" id="mAuthor" aria-label="Авторы"><option value="">Барлық автор</option></select>
                   <select class="select" id="mRegion" aria-label="Аймағы"><option value="">Барлық аймақ</option></select>
                 </div>
+                <button type="button" class="btn btn--ghost hum-btn" id="humBtn" title="Атауын білмесеңіз, әуенін айтып табыңыз">${micIco} Әуендеп іздеу</button>
               </div>
               <div class="toolbar__row">
                 <div class="chips" id="mKinds" role="group" aria-label="Түрі бойынша сүзгі"></div>
                 <span class="result-count" id="mCount" aria-live="polite"></span>
               </div>
             </div>
+            <section class="hum" id="humPanel" aria-label="Әуендеп іздеу" aria-live="polite" hidden></section>
             <section class="atlas" aria-label="Аймақтар картасы және уақыт сызығы">
               <div class="atlas__map" id="atlasMap"><p class="muted small">Карта жүктелуде…</p></div>
               <div class="atlas__time">
@@ -810,9 +897,12 @@
     fAuthor.addEventListener("change", () => { state.author = fAuthor.value; update(); });
     fRegion.addEventListener("change", () => { state.region = fRegion.value; update(); });
 
+    const hum = humSearch(document.getElementById("humPanel"), () => token === navToken);
+    document.getElementById("humBtn").addEventListener("click", hum.open);
+
     drawMap();
     load();
-    return () => { clearTimeout(timer); clearTimeout(rangeTimer); };
+    return () => { clearTimeout(timer); clearTimeout(rangeTimer); hum.destroy(); };
   }
 
   let kzMap = null;
@@ -873,11 +963,7 @@
           <div class="container">
             <div class="section__head"><div><span class="kicker">Дыбысы бойынша</span><h2>Ұқсас күйлер</h2>
               <p class="muted small similar__hint">Тембр, лад және ырғақ бойынша салыстырылды. Пайыз — дыбысының ұқсастығы.</p></div></div>
-            <ol class="tracks">${res.similar.map((x) => trackRow(x, res.kinds, "", `
-              <span class="sim" title="Дыбысының ұқсастығы: ${x.similarity}%" aria-label="Ұқсастығы ${x.similarity} пайыз">
-                <span class="sim__bar" aria-hidden="true"><span style="width:${x.similarity}%"></span></span>
-                <span class="sim__pct">${x.similarity}%</span>
-              </span>`)).join("")}</ol>
+            <ol class="tracks">${res.similar.map((x) => trackRow(x, res.kinds, "", simAside(x.similarity, "Дыбысының ұқсастығы"))).join("")}</ol>
           </div>
         </section>` : ""}
         <section class="section" id="moreByAuthor" hidden>
