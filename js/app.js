@@ -273,7 +273,7 @@
 
     main.innerHTML = `
       <div class="page">
-        <header class="page-head">
+        <header class="page-head page-head--photo page-head--collection">
           <div class="container">
             <nav class="breadcrumbs" aria-label="Жол"><a href="#/">Басты бет</a><span aria-hidden="true">/</span><span>Ұлттық киімдер</span></nav>
             <h1>Ұлттық киімдер</h1>
@@ -629,7 +629,7 @@
     };
     main.innerHTML = `
       <div class="page">
-        <header class="page-head">
+        <header class="page-head page-head--photo page-head--music">
           <div class="container">
             <nav class="breadcrumbs" aria-label="Жол"><a href="#/">Басты бет</a><span aria-hidden="true">/</span><span>Ән-күй</span></nav>
             <h1>Ән-күй</h1>
@@ -993,7 +993,7 @@
   function pageAbout() {
     main.innerHTML = `
       <div class="page">
-        <header class="page-head">
+        <header class="page-head page-head--photo page-head--about">
           <div class="container">
             <nav class="breadcrumbs" aria-label="Жол"><a href="#/">Басты бет</a><span aria-hidden="true">/</span><span>Жоба туралы</span></nav>
             <h1>Жоба туралы</h1>
