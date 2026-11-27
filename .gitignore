@@ -8,3 +8,6 @@ tools/.cache/
 # Python виртуалды ортасы
 .venv/
 __pycache__/
+
+# Құпия баптаулар (API кілттері)
+.env

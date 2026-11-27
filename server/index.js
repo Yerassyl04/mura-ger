@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { openDb } = require("./db");
 const { createApi } = require("./api");
+const assistant = require("./assistant");
 
 const ROOT = path.join(__dirname, "..");
 const PORT = Number(process.env.PORT) || 8000;
@@ -102,6 +103,14 @@ const server = http.createServer((req, res) => {
       }
     });
   }
+  if (req.method === "POST" && url.pathname === "/api/assistant") {
+    return readJson(req, 32 * 1024, (err, body) => {
+      if (err) return sendJson(res, 400, { error: "bad" });
+      assistant.handle(body, req.socket.remoteAddress || "")
+        .then((out) => sendJson(res, out.status, out.body))
+        .catch((e) => { console.error(e); sendJson(res, 500, { error: "server" }); });
+    });
+  }
   if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "Әдіс қолдау көрмейді" });
 
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
@@ -123,4 +132,7 @@ const server = http.createServer((req, res) => {
   sendFile(req, res, rel);
 });
 
-server.listen(PORT, () => console.log(`MURA іске қосылды: http://localhost:${PORT}`));
+server.listen(PORT, () => {
+  console.log(`MURA іске қосылды: http://localhost:${PORT}`);
+  if (!assistant.enabled()) console.log("ЖИ көмекшісі: GROQ_API_KEY берілмеген, тек дереккөздер көрсетіледі (.env.example қараңыз)");
+});

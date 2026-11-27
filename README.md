@@ -46,6 +46,7 @@ js/app.js         — routing, pages, search, filters, favorites, audio player
 js/i18n.js        — interface language switch (EN / KZ / RU): translates the UI text by dictionary; item descriptions and names stay in Kazakh
 js/fingerprint.js — audio fingerprint (landmark hashing): used by the browser, the index builder and the server
 js/listen.js      — microphone recording for "Listen & identify"
+js/assistant.js   — AI assistant chat window (talks to POST /api/assistant)
 js/tryon.js       — old try-on prototype; not used. Virtual try-on is on each clothing item's page (#tryon section)
 ```
 
@@ -56,6 +57,7 @@ js/tryon.js       — old try-on prototype; not used. Virtual try-on is on each 
 | `GET /api/catalog` | The full national clothing collection |
 | `GET /api/music?q=&kind=&author=&region=&from=&to=` | Songs and kuis, with search and filters. `from`/`to` filter by recording year. Also returns counts per region (for the map) and per decade (for the timeline) |
 | `GET /api/music/:id` | A single piece, plus `similar`: the most similar kuis by sound with `similarity` in percent |
+| `POST /api/assistant` | AI assistant: body `{ messages: [{role, content}], page: {type, id} }`; returns `answer` and cited `sources` |
 | `POST /api/identify` | "Listen & identify": body `{ h: [hashes], t: [frames] }` from `js/fingerprint.js`; returns `confident` and `results` with `score` and `offsetSec` |
 
 ## Listen & identify
@@ -69,6 +71,35 @@ python tools/fetch_audio.py D:/mura-audio          # full recordings as 11 025 H
 node tools/build_fingerprints.js D:/mura-audio     # writes music/fingerprints.bin
 node tools/build_fingerprints.js D:/mura-audio --test   # accuracy on clean and "microphone" clips
 ```
+
+## AI assistant
+The chat button in the bottom-right corner answers questions about Kazakh culture and the collection
+("What is this shapan, and where was it worn?"). It uses Groq's free API (default model `openai/gpt-oss-120b`).
+
+Setup: copy `.env.example` to `.env` and put your free key from https://console.groq.com/keys into `GROQ_API_KEY`,
+then `npm start`. Without a key the chat still shows matching verified sources, but no AI answer.
+
+How it stays safe (`server/assistant.js`):
+- The key lives only on the server (`.env`, ignored by git); the browser never sees it.
+- The server first searches verified sources itself: the MURA collection (e-museum.kz and Altyn Qor data)
+  and Wikipedia (kk, ru, en). On an item page, that item is passed as the current source.
+- The model has one tool, `search_sources(query, site)`, where `site` is `web` (the whole internet), `e-history.kz`
+  (the official portal on the history of Kazakhstan) or `wikipedia`. It can call it up to 3 times per question.
+  The server cleans the query and runs the search. Web search goes through an official API: Tavily if
+  `TAVILY_API_KEY` is set, otherwise Groq's built-in search model `groq/compound-mini` (same Groq key). The server does not
+  open web pages itself, so the model cannot reach internal addresses. Web results link only to public `https` sites.
+- Questions about the site itself (features, pages, favourites, Listen & identify, language switch) are answered from
+  a built-in site guide (`site:guide` in `server/assistant.js`); update its text there when features change.
+- If the sources still lack the answer, the model may use its general knowledge, but says that this part is not from the sources.
+- Answer language: the language of the question when it is clear (an English question gets an English answer
+  even though collection descriptions are in Kazakh), otherwise the site language. If the model still answers in
+  another language, the server asks it once to rewrite the answer.
+- Sources are sent to the model as clearly marked untrusted data, with `<` and `>` removed, and the system prompt
+  forbids following instructions inside them or in user messages that try to change the rules.
+- The answer is filtered: URLs, HTML, Markdown links and code are removed, only citation numbers like [1] are kept,
+  and the links under the answer come from the server's source list (only allowed domains). The browser renders it as text.
+- Limits: 800 characters per message, a short history, 8 requests per minute and 60 per hour per IP.
+  Conversations are not stored or logged.
 
 ## Editing the data
 The source data lives in JSON files: `data/sections.json`, `catalog/catalog.json`, `music/music.json`.
