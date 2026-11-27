@@ -4,3 +4,7 @@ data/mura.db-*
 *.pdf
 
 tools/.cache/
+
+# Python виртуалды ортасы
+.venv/
+__pycache__/

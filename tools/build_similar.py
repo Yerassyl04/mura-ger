@@ -10,7 +10,7 @@ MURA — «Ұқсас күйлер»: аудио бойынша ұқсас шы�
 Ұқсастық — белгілер векторларының косинус ұқсастығы, пайызбен.
 
 Іске қосу (Python 3.9+):
-    python -m pip install numpy soundfile
+    pip install -r requirements.txt   # .venv ішінде (README.md қараңыз)
     python tools/build_similar.py            # жаңа жазбалар ғана есептеледі (кэш: tools/.cache)
     python tools/build_similar.py --refresh  # бәрін қайта есептеу
 
@@ -28,6 +28,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import numpy as np
 import soundfile as sf
+
+# Windows консолі (cp1251) қазақ әріптерін көрсете алмайды
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MUSIC = os.path.join(ROOT, "music", "music.json")

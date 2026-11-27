@@ -13,6 +13,15 @@ Then open http://localhost:8000. To use a different port: `PORT=3000 npm start`.
 
 Opening `index.html` directly will not work: the site loads its data from the server.
 
+### Python tools (optional)
+The site itself needs only Node.js. The data-building scripts in `tools/` need Python 3.9+ in a virtual environment:
+
+```
+python -m venv .venv
+.venv\Scripts\activate         # Windows (macOS/Linux: source .venv/bin/activate)
+pip install -r requirements.txt
+```
+
 ## Project structure
 ```
 server/
@@ -28,7 +37,7 @@ music/            — songs and kuis: music.json, composers.json (composer → r
 assets/kz-regions.json — map of Kazakhstan's current regions (17 oblasts + 3 cities, Kazakh names) for the songs and kuis page. © OpenStreetMap contributors, ODbL
 tools/build_map.py — rebuilds the map from OpenStreetMap: python tools/build_map.py (Python 3.9+, no extra packages)
 tools/build_similar.py — computes "Similar kuis" (music/similar.json) from the audio: timbre, mode and rhythm features.
-                  Needs: python -m pip install numpy soundfile
+                  Needs the Python environment (see Getting started)
 tools/fetch_audio.py, tools/build_fingerprints.js — "Listen & identify" (Shazam-style): download the full
                   recordings, then build music/fingerprints.bin. See "Listen & identify" below.
 index.html        — page shell: header, navigation, footer
@@ -55,7 +64,7 @@ Hold a phone or laptop near a speaker playing a kui; the site listens for up to 
 
 Rebuild the index after adding recordings (the audio folder must stay outside git: the audio belongs to Altyn Qor):
 ```
-python -m pip install numpy soundfile
+pip install -r requirements.txt               # inside .venv
 python tools/fetch_audio.py D:/mura-audio          # full recordings as 11 025 Hz WAV
 node tools/build_fingerprints.js D:/mura-audio     # writes music/fingerprints.bin
 node tools/build_fingerprints.js D:/mura-audio --test   # accuracy on clean and "microphone" clips

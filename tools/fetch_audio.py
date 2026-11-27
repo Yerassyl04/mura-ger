@@ -6,7 +6,7 @@ MURA — «Тыңдап тану» үшін күйлердің толық ауд
 Ол қалтаны git-ке қоспаңыз: аудио Altyn Qor-ға тиесілі.
 
 Іске қосу (Python 3.9+):
-    python -m pip install numpy soundfile
+    pip install -r requirements.txt   # .venv ішінде (README.md қараңыз)
     python tools/fetch_audio.py D:/mura-audio
     node tools/build_fingerprints.js D:/mura-audio
 """
@@ -20,6 +20,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import numpy as np
 import soundfile as sf
+
+import sys
+# Windows консолі (cp1251) қазақ әріптерін көрсете алмайды
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MUSIC = os.path.join(ROOT, "music", "music.json")
