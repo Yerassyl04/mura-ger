@@ -117,6 +117,7 @@
 
   function updateFavCount(bump) {
     const el = document.getElementById("favCount");
+    if (!el) return; // тақырыптағы батырма алынып тасталған
     el.textContent = Fav.all().filter((id) => byId.has(id)).length;
     if (bump) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
   }

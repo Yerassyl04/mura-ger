@@ -38,6 +38,7 @@ tools/eval_hum.js — accuracy check for "Hum to search": node tools/eval_hum.js
 index.html        — page shell: header, navigation, footer
 css/styles.css    — styles
 js/app.js         — routing, pages, search, filters, favorites, audio player
+js/i18n.js        — interface language switch (EN / KZ / RU): translates the UI text by dictionary; item descriptions and names stay in Kazakh
 js/hum.js         — "Hum to search": microphone recording, pitch detection (YIN) and melody matching, all in the browser
 js/tryon.js       — old try-on prototype; not used. Virtual try-on is on each clothing item's page (#tryon section)
 ```
