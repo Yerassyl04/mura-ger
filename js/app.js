@@ -155,7 +155,6 @@
 
   /* ---------- Беттер ---------- */
   function pageHome() {
-    const promo = EXHIBITS.find((e) => e.typeId === "saukele" && e.photos.length);
     main.innerHTML = `
       <div class="page">
         <section class="hero" aria-labelledby="heroTitle">
@@ -213,8 +212,8 @@
 
         <section class="section" id="tryPromo">
           <div class="container promo">
-            <div class="promo__art reveal" aria-hidden="true">
-              ${promo ? `<img class="promo__photo" src="${esc(photoUrl(promo.photos[0]))}" alt="" loading="lazy">` : ""}
+            <div class="promo__art promo__art--tryon reveal">
+              <img class="promo__photo" src="assets/virtual-try-on.jpg" alt="Қазақтың ұлттық киімі: кестелі барқыт камзол мен тақия" loading="lazy" width="900" height="1200">
             </div>
             <div class="reveal">
               <span class="kicker">Жақында</span>
