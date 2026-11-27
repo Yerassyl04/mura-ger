@@ -71,14 +71,42 @@ function sendFile(req, res, rel) {
   });
 }
 
+// POST денесі (JSON), көлемі шектеулі
+function readJson(req, limit, cb) {
+  const chunks = [];
+  let size = 0, done = false;
+  req.on("data", (c) => {
+    size += c.length;
+    if (size > limit && !done) { done = true; cb(new Error("тым үлкен")); req.destroy(); }
+    else chunks.push(c);
+  });
+  req.on("end", () => {
+    if (done) return;
+    done = true;
+    try { cb(null, JSON.parse(Buffer.concat(chunks).toString("utf8"))); } catch (e) { cb(e); }
+  });
+}
+
 const server = http.createServer((req, res) => {
-  if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "Әдіс қолдау көрмейді" });
   let url;
   try { url = new URL(req.url, "http://localhost"); } catch { return sendJson(res, 400, { error: "Қате сұрау" }); }
+  if (req.method === "POST" && url.pathname === "/api/identify") {
+    return readJson(req, 512 * 1024, (err, body) => {
+      if (err) return sendJson(res, 400, { error: "Қате сұрау" });
+      try {
+        const out = api(url, "POST", body);
+        sendJson(res, out.status, out.body);
+      } catch (e) {
+        console.error(e);
+        sendJson(res, 500, { error: "Сервер қатесі" });
+      }
+    });
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "Әдіс қолдау көрмейді" });
 
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
     try {
-      const out = api(url);
+      const out = api(url, req.method);
       return sendJson(res, out.status, out.body);
     } catch (err) {
       console.error(err);

@@ -479,9 +479,14 @@
   const Player = {
     audio: new Audio(),
     id: "",
-    toggle(id, src) {
+    // start: қай секундтан бастау («Тыңдап тану» тапқан жерден)
+    toggle(id, src, start) {
       if (this.id === id && !this.audio.paused) { this.audio.pause(); return; }
-      if (this.id !== id) { this.audio.src = src; this.id = id; }
+      if (this.id !== id) {
+        this.audio.src = src;
+        this.id = id;
+        if (start > 0) this.audio.addEventListener("loadedmetadata", () => { this.audio.currentTime = start; }, { once: true });
+      }
       document.querySelectorAll("audio").forEach((a) => a.pause());
       this.audio.play().catch(() => toast("Аудионы ойнату мүмкін болмады"));
     },
@@ -502,7 +507,7 @@
   Player.audio.addEventListener("error", () => { if (Player.id) toast("Аудио файл табылмады"); Player.stop(); });
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-play]");
-    if (b) Player.toggle(b.dataset.play, b.dataset.src);
+    if (b) Player.toggle(b.dataset.play, b.dataset.src, Number(b.dataset.start) || 0);
   });
 
   const kindTitle = (kinds, id) => (kinds.find((k) => k.id === id) || {}).title || "";
@@ -535,69 +540,96 @@
       <span class="sim__pct">${pct}%</span>
     </span>`;
 
-  // «Әуендеп іздеу»: әуен индексі (assets/kui-melody.json) және барлық күйлер, бір рет жүктеледі
-  let humData = null;
-  const loadHumData = () =>
-    (humData ||= Promise.all([
-      fetch("assets/kui-melody.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
-      api("/api/music")
-    ]).then(([mel, res]) => ({ index: Hum.decodeIndex(mel), byId: new Map(res.items.map((m) => [m.id, m])), kinds: res.facets.kinds }))
-      .catch((e) => { humData = null; throw e; }));
-
-  const HUM_SECONDS = 15;
+  // «Тыңдап тану»: күй ойнап тұрғанда микрофон арқылы табу (Shazam тәсілі, js/fingerprint.js).
+  // Аудио серверге жіберілмейді: браузер саусақ ізінің хештерін есептеп, тек соларды жібереді.
+  const LISTEN_MAX = 13;                // ең ұзақ тыңдау, секунд
+  const LISTEN_CHECKS = [4, 7, 10, 13]; // осы секундтарда сервер сұралады; сенімді табылса, тоқтайды
   const micIco = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-  // panel: «Әуендеп іздеу» блогы. Қайтарады: тазалау функциясы
-  function humSearch(panel, isAlive) {
-    let rec = null, gen = 0;
-    const hint = `<p class="muted small hum__hint">Күйдің есіңізде қалған сазын 8–${HUM_SECONDS} секунд ыңылдаңыз немесе «на-на» деп айтыңыз. Тональдығы маңызды емес. Жазба серверге жіберілмейді, барлығы браузерде талданады.</p>`;
-    const head = `<div class="hum__head"><h2 class="hum__title">${micIco} Әуендеп іздеу</h2><button type="button" class="clear hum__close" data-hum="close" aria-label="Жабу">✕</button></div>`;
+  async function identifyRecording(r) {
+    const { samples, sr } = r.snapshot();
+    const q = FP.queryLandmarks(await Listen.to11k(samples, sr));
+    const res = await fetch("/api/identify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ h: Array.from(q.hashes), t: Array.from(q.times) })
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json();
+  }
+
+  // panel: «Тыңдап тану» блогы. getKinds: шығарма түрлері (trackRow үшін)
+  function listenSearch(panel, isAlive, getKinds) {
+    let rec = null, timer = null, gen = 0, stopReq = false;
+    const hint = `<p class="muted small hum__hint">Күй ойнап тұрған жерде (колонка, теледидар, телефон) батырманы басыңыз: ${LISTEN_MAX} секундқа дейін тыңдаймын. Жазба серверге жіберілмейді, браузер тек дыбыстың саусақ ізін есептейді.</p>`;
+    const head = `<div class="hum__head"><h2 class="hum__title">${micIco} Тыңдап тану</h2><button type="button" class="clear hum__close" data-hum="close" aria-label="Жабу">✕</button></div>`;
     const view = (body) => { if (isAlive()) panel.innerHTML = head + body; };
-    const idle = (msg) => view(`${msg ? `<p class="hum__msg">${msg}</p>` : hint}<button type="button" class="btn btn--accent" data-hum="start">● Жазуды бастау</button>`);
+    const again = (label, accent) => `<div class="hum__actions"><button type="button" class="btn ${accent ? "btn--accent" : "btn--ghost"}" data-hum="start">● ${label}</button></div>`;
+    const idle = (msg) => view(`${msg ? `<p class="hum__msg">${msg}</p>` : hint}${again("Тыңдауды бастау", true)}`);
+    const halt = () => { clearInterval(timer); timer = null; if (rec) { rec.stop(); rec = null; } };
+    // Табылған жазба: ойнату батырмасы күйдің дәл сол жерінен бастайды
+    const row = (m) => trackRow(m, getKinds(), "", `<span class="hum__at" title="Жазбадағы орны">${fmtTime(m.offsetSec)}</span>`)
+      .replace("data-play=", `data-start="${m.offsetSec}" data-play=`);
 
     async function start() {
       const my = ++gen;
+      stopReq = false;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         idle("Микрофон тек https немесе localhost арқылы ашылғанда жұмыс істейді.");
         return;
       }
-      loadHumData().catch(() => {}); // жазу кезінде индекс жүктеле берсін
-      view(`<p class="hum__msg">Тыңдап тұрмын… <span class="hum__sec" id="humSec">0 / ${HUM_SECONDS} с</span></p>
+      let r;
+      try {
+        r = await Listen.startRecorder((v) => { const el = document.getElementById("humLevel"); if (el) el.style.width = Math.round(v * 100) + "%"; });
+      } catch (err) {
+        if (my === gen) idle(err && err.name === "NotAllowedError" ? "Микрофонға рұқсат берілмеді. Браузердің мекенжай жолағынан рұқсат беріңіз." : "Микрофон табылмады немесе қосылмады.");
+        return;
+      }
+      if (my !== gen) { r.stop(); return; }
+      rec = r;
+      view(`<p class="hum__msg">Тыңдап тұрмын… <span class="hum__sec" id="humSec">0 / ${LISTEN_MAX} с</span></p>
         <div class="hum__level" aria-hidden="true"><span id="humLevel"></span></div>
-        <button type="button" class="btn btn--ghost" data-hum="stop" id="humStop" disabled>■ Тоқтату</button>`);
-      rec = Hum.record({
-        seconds: HUM_SECONDS,
-        onLevel: (v) => { const el = document.getElementById("humLevel"); if (el) el.style.width = Math.round(v * 100) + "%"; },
-        onTick: (s) => {
-          const el = document.getElementById("humSec"); if (el) el.textContent = `${Math.floor(s)} / ${HUM_SECONDS} с`;
-          const b = document.getElementById("humStop"); if (b && s >= 3) b.disabled = false;
-        }
+        <button type="button" class="btn btn--ghost" data-hum="stop">■ Тоқтату</button>`);
+      let next = 0, busy = false, last = null, lastAt = 0;
+      const ask = async (s) => {
+        busy = true;
+        try { last = await identifyRecording(r); } catch (e) { last = { error: String(e.message || e) }; }
+        lastAt = s;
+        busy = false;
+      };
+      await new Promise((resolve) => {
+        timer = setInterval(async () => {
+          if (my !== gen) return resolve();
+          if (busy) return;
+          const s = r.seconds();
+          const el = document.getElementById("humSec");
+          if (el) el.textContent = `${Math.min(LISTEN_MAX, Math.floor(s))} / ${LISTEN_MAX} с`;
+          if (stopReq) {
+            if (s >= 3 && s - lastAt > 1) await ask(s);
+            return resolve();
+          }
+          if (next < LISTEN_CHECKS.length && s >= LISTEN_CHECKS[next]) {
+            next++;
+            await ask(s);
+            if ((last && last.confident) || next >= LISTEN_CHECKS.length || (last && last.error)) resolve();
+          }
+        }, 200);
       });
-      let audio;
-      try { audio = await rec.done; } catch (err) {
-        rec = null;
-        if (my !== gen) return;
-        idle(err && err.name === "NotAllowedError" ? "Микрофонға рұқсат берілмеді. Браузердің мекенжай жолағынан рұқсат беріңіз." : "Микрофон табылмады немесе қосылмады.");
-        return;
-      }
-      rec = null;
+      halt();
       if (my !== gen || !isAlive()) return;
-      view(`<p class="hum__msg">Талдануда…</p>`);
-      await new Promise((r) => setTimeout(r, 30)); // «Талдануда» жазуы көрінсін
-      let data;
-      try { data = await loadHumData(); } catch { if (my === gen) idle("Әуен индексі жүктелмеді. Серверді тексеріңіз."); return; }
-      if (my !== gen) return;
-      const notes = Hum.notesFromAudio(audio.samples, audio.sr);
-      if (notes.length < Hum.MIN_QUERY_NOTES) {
-        idle(`Әуен анықталмады (${notes.length} нота). Қаттырақ және ноталарды созып, кемінде 8 секунд ыңылдап көріңіз.`);
+      if (!last) { idle("Тым қысқа жазба. Кемінде 3 секунд тыңдатыңыз."); return; }
+      if (last.error) { idle(last.error === "503" ? "«Тыңдап тану» индексі әлі жасалмаған." : "Сервер жауап бермеді. Серверді тексеріңіз."); return; }
+      const res = last.results || [];
+      if (last.confident) {
+        view(`<p class="hum__msg">Табылды:</p><ol class="tracks hum__results">${row(res[0])}</ol>${again("Қайта тыңдау")}`);
+      } else if (res.length && res[0].score >= 10) {
+        view(`<p class="hum__msg">Сенімді табылмады. Мүмкін, мына жазбалардың бірі:</p>
+          <ol class="tracks hum__results">${res.slice(0, 3).map(row).join("")}</ol>${again("Қайта тыңдау")}`);
+      } else {
+        idle("Табылмады. Бұл күй жинақта болмауы мүмкін немесе шу көп. Дыбыс көзіне жақындап, қайталап көріңіз.");
         return;
       }
-      const found = Hum.search(data.index, notes, 5).map((r) => ({ ...data.byId.get(r.id), similarity: r.similarity })).filter((m) => m.id);
-      // Сенімділік: бірінші орын қалғандарынан айқын озуы керек (пайыздың өзі емес, айырмасы маңызды)
-      const weak = found.length < 2 || found[0].similarity - found[found.length - 1].similarity < 8;
-      view(`<p class="hum__msg">${notes.length} нота танылды. ${weak ? "Сенімділік төмен: дәлірек немесе ұзағырақ ыңылдап көріңіз." : "Ең ұқсас күйлер:"}</p>
-        <ol class="tracks hum__results">${found.map((m) => trackRow(m, data.kinds, "", simAside(m.similarity, "Әуенінің ұқсастығы"))).join("")}</ol>
-        <button type="button" class="btn btn--ghost" data-hum="start">● Қайта жазу</button>`);
       Player.sync();
     }
 
@@ -605,12 +637,12 @@
       const b = ev.target.closest("[data-hum]");
       if (!b) return;
       if (b.dataset.hum === "start") start();
-      else if (b.dataset.hum === "stop" && rec) rec.stop();
-      else if (b.dataset.hum === "close") { gen++; if (rec) rec.stop(); panel.hidden = true; }
+      else if (b.dataset.hum === "stop") { stopReq = true; b.disabled = true; }
+      else if (b.dataset.hum === "close") { gen++; halt(); panel.hidden = true; }
     });
     return {
       open: () => { panel.hidden = false; if (!rec) idle(); panel.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
-      destroy: () => { gen++; if (rec) rec.stop(); }
+      destroy: () => { gen++; halt(); }
     };
   }
 
@@ -649,14 +681,14 @@
                   <select class="select" id="mAuthor" aria-label="Авторы"><option value="">Барлық автор</option></select>
                   <select class="select" id="mRegion" aria-label="Аймағы"><option value="">Барлық аймақ</option></select>
                 </div>
-                <button type="button" class="btn btn--ghost hum-btn" id="humBtn" title="Атауын білмесеңіз, әуенін айтып табыңыз">${micIco} Әуендеп іздеу</button>
+                <button type="button" class="btn btn--ghost hum-btn" id="humBtn" title="Күй ойнап тұрса, тыңдап атауын табамын">${micIco} Тыңдап тану</button>
               </div>
               <div class="toolbar__row">
                 <div class="chips" id="mKinds" role="group" aria-label="Түрі бойынша сүзгі"></div>
                 <span class="result-count" id="mCount" aria-live="polite"></span>
               </div>
             </div>
-            <section class="hum" id="humPanel" aria-label="Әуендеп іздеу" aria-live="polite" hidden></section>
+            <section class="hum" id="humPanel" aria-label="Тыңдап тану" aria-live="polite" hidden></section>
             <section class="atlas" aria-label="Аймақтар картасы және уақыт сызығы">
               <div class="atlas__map" id="atlasMap"><p class="muted small">Карта жүктелуде…</p></div>
               <div class="atlas__time">
@@ -898,7 +930,7 @@
     fAuthor.addEventListener("change", () => { state.author = fAuthor.value; update(); });
     fRegion.addEventListener("change", () => { state.region = fRegion.value; update(); });
 
-    const hum = humSearch(document.getElementById("humPanel"), () => token === navToken);
+    const hum = listenSearch(document.getElementById("humPanel"), () => token === navToken, () => kinds);
     document.getElementById("humBtn").addEventListener("click", hum.open);
 
     drawMap();

@@ -29,17 +29,14 @@ assets/kz-regions.json — map of Kazakhstan's current regions (17 oblasts + 3 c
 tools/build_map.py — rebuilds the map from OpenStreetMap: python tools/build_map.py (Python 3.9+, no extra packages)
 tools/build_similar.py — computes "Similar kuis" (music/similar.json) from the audio: timbre, mode and rhythm features.
                   Needs: python -m pip install numpy soundfile
-tools/build_melody.py — "Hum to search": turns each kui's main melody into a note sequence (assets/kui-melody.json).
-                  Uses Spotify Basic Pitch, a light (~17k-parameter) model. Needs Python 3.10:
-                  py -3.10 -m pip install basic-pitch numpy soundfile, then py -3.10 tools/build_melody.py
-tools/eval_hum.js — accuracy check for "Hum to search": node tools/eval_hum.js (synthetic test),
-                  --cross (find another performer's recording of the same kui), --index <file>,
-                  or node tools/eval_hum.js <folder> with your own recordings named <kui id>[_anything].wav
+tools/fetch_audio.py, tools/build_fingerprints.js — "Listen & identify" (Shazam-style): download the full
+                  recordings, then build music/fingerprints.bin. See "Listen & identify" below.
 index.html        — page shell: header, navigation, footer
 css/styles.css    — styles
 js/app.js         — routing, pages, search, filters, favorites, audio player
 js/i18n.js        — interface language switch (EN / KZ / RU): translates the UI text by dictionary; item descriptions and names stay in Kazakh
-js/hum.js         — "Hum to search": microphone recording, pitch detection (YIN) and melody matching, all in the browser
+js/fingerprint.js — audio fingerprint (landmark hashing): used by the browser, the index builder and the server
+js/listen.js      — microphone recording for "Listen & identify"
 js/tryon.js       — old try-on prototype; not used. Virtual try-on is on each clothing item's page (#tryon section)
 ```
 
@@ -50,6 +47,19 @@ js/tryon.js       — old try-on prototype; not used. Virtual try-on is on each 
 | `GET /api/catalog` | The full national clothing collection |
 | `GET /api/music?q=&kind=&author=&region=&from=&to=` | Songs and kuis, with search and filters. `from`/`to` filter by recording year. Also returns counts per region (for the map) and per decade (for the timeline) |
 | `GET /api/music/:id` | A single piece, plus `similar`: the most similar kuis by sound with `similarity` in percent |
+| `POST /api/identify` | "Listen & identify": body `{ h: [hashes], t: [frames] }` from `js/fingerprint.js`; returns `confident` and `results` with `score` and `offsetSec` |
+
+## Listen & identify
+Hold a phone or laptop near a speaker playing a kui; the site listens for up to 13 seconds and names the recording
+(and the position in it). It works like Shazam: it finds the same recording, not a different performance or humming.
+
+Rebuild the index after adding recordings (the audio folder must stay outside git: the audio belongs to Altyn Qor):
+```
+python -m pip install numpy soundfile
+python tools/fetch_audio.py D:/mura-audio          # full recordings as 11 025 Hz WAV
+node tools/build_fingerprints.js D:/mura-audio     # writes music/fingerprints.bin
+node tools/build_fingerprints.js D:/mura-audio --test   # accuracy on clean and "microphone" clips
+```
 
 ## Editing the data
 The source data lives in JSON files: `data/sections.json`, `catalog/catalog.json`, `music/music.json`.
@@ -66,4 +76,4 @@ Edit a file and restart the server. The database detects the change and updates 
 
 ## Privacy 
 - Favorites are stored in `localStorage`, only on the user's own device.
-- "Hum to search" records the microphone only after a click, analyses it in the browser and never sends the audio to the server. The microphone works only on `https://` or `localhost`.
+- "Listen & identify" records the microphone only after a click. The browser computes the fingerprint hashes and sends only those to the server, never the audio. The microphone works only on `https://` or `localhost`.

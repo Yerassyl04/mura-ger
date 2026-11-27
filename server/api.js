@@ -6,9 +6,14 @@
  *   GET /api/music?q=&kind=&author=&region=&from=&to=
  *                                           — ән-күй тізімі, іздеу және сүзгі; from/to — жазылған жылы
  *   GET /api/music/:id                      — бір шығарма және ұқсас күйлер (similar, similarity — пайыз)
+ *   POST /api/identify  { h: [...], t: [...] }
+ *                                           — «Тыңдап тану»: микрофон жазбасының саусақ ізі (хештер) бойынша
+ *                                             күйді табу. Аудио жіберілмейді, тек хештер (js/fingerprint.js).
  */
 const fs = require("node:fs");
 const path = require("node:path");
+const zlib = require("node:zlib");
+const FP = require("../js/fingerprint.js");
 
 // Автордың аймағы мен өмір жылдары: music/composers.json
 const COMPOSERS_FILE = path.join(__dirname, "..", "music", "composers.json");
@@ -19,6 +24,24 @@ const regionById = new Map(REGIONS.map((r) => [r.id, r]));
 // «Ұқсас күйлер»: tools/build_similar.py жасайды. Файл жоқ болса, блок көрсетілмейді.
 const SIMILAR_FILE = path.join(__dirname, "..", "music", "similar.json");
 const SIMILAR = fs.existsSync(SIMILAR_FILE) ? JSON.parse(fs.readFileSync(SIMILAR_FILE, "utf8")).items || {} : {};
+
+// «Тыңдап тану» индексі: tools/build_fingerprints.js жасайды. Файл жоқ болса, функция өшірулі.
+const FP_FILE = path.join(__dirname, "..", "music", "fingerprints.bin");
+function loadFingerprints() {
+  if (!fs.existsSync(FP_FILE)) return null;
+  const raw = zlib.gunzipSync(fs.readFileSync(FP_FILE));
+  const len = raw.readUInt32LE(0);
+  const head = JSON.parse(raw.toString("utf8", 4, 4 + len));
+  let off = 4 + len;
+  const nOff = (1 << FP.HASH_BITS) + 1;
+  const copy = (n) => { const a = new Uint32Array(n); Buffer.from(a.buffer).set(raw.subarray(off, off + n * 4)); off += n * 4; return a; };
+  const offsets = copy(nOff);
+  const entries = copy(offsets[nOff - 1]);
+  return { ids: head.ids, index: { offsets, entries } };
+}
+const FPI = loadFingerprints();
+// Сенімді табылды деп санау шегі (tools/build_fingerprints.js --test нәтижесі бойынша)
+const ID_MIN_SCORE = 20, ID_RATIO = 2;
 
 // Уақыт сызығы: жазылған жылы бойынша
 const TIMELINE = { min: 1930, max: 2010 };
@@ -145,11 +168,34 @@ function createApi(db) {
         })
         .filter(Boolean);
       return { item: toMusic(r), kinds: q.kinds.all(), similar };
+    },
+
+    identify: (body) => {
+      if (!FPI) return { status: 503, body: { error: "«Тыңдап тану» индексі жоқ" } };
+      const h = body && body.h, t = body && body.t;
+      const ok = (a) => Array.isArray(a) && a.length <= 20000 && a.every((v) => Number.isInteger(v) && v >= 0 && v < 1 << 24);
+      if (!ok(h) || !ok(t) || h.length !== t.length) return { status: 400, body: { error: "Қате сұрау" } };
+      const res = FP.match(FPI.index, { hashes: h, times: t }, 8);
+      const tnorm = (s) => norm(s).replace(/\(.*?\)/g, "").replace(/[^\p{L}\p{N}]/gu, "");
+      const results = res
+        .map((r) => {
+          const row = q.musicById.get(FPI.ids[r.track]);
+          return row ? { ...toMusic(row), score: r.score, offsetSec: Math.round(r.offsetSec) } : null;
+        })
+        .filter(Boolean);
+      // Altyn Qor-да бір жазба екі рет кездеседі: атауы бірдей көшірмелер сенімділікті төмендетпеуі керек
+      const top = results[0];
+      const rival = top && results.find((m) => tnorm(m.title) !== tnorm(top.title));
+      const confident = !!top && top.score >= ID_MIN_SCORE && (!rival || top.score >= ID_RATIO * rival.score);
+      return { status: 200, body: { confident, results: results.slice(0, 5), queryHashes: h.length } };
     }
   };
 
   // null қайтарса, сұрау API-ге жатпайды
-  return function handle(url) {
+  return function handle(url, method, body) {
+    if (url.pathname === "/api/identify") {
+      return method === "POST" ? routes.identify(body) : { status: 405, body: { error: "POST керек" } };
+    }
     const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
     if (parts[0] === "health" && parts.length === 1) return { status: 200, body: routes.health() };
     if (parts[0] === "sections" && parts.length === 1) return { status: 200, body: routes.sections() };
