@@ -241,26 +241,25 @@ p { margin: 0 0 1em; }
 /* ---------- Коллекция құралдары ---------- */
 .page-head { padding: calc(var(--header-h) + clamp(32px, 6vw, 72px)) 0 clamp(28px, 4vw, 48px); background: var(--bg-2); border-bottom: 1px solid var(--line); }
 .page-head p { max-width: 60ch; color: var(--muted); font-size: 1.1rem; }
-/* Фоны фото бар тақырып. Фотодағы заттар оң жақта, сол жағы қараңғы: мәтін сол жерде тұрады.
-   Фото мәзір жолағының астынан басталады.
-   --head-y: фотоның тігінен қай бөлігі көрінеді (0% — жоғары, 100% — төмен). */
+/* Фоны фото бар тақырып. Фото 1920 × 410, сол жағы қараңғы, заттар оң жақта: мәтін сол жерде тұрады.
+   Фото мәзір жолағының астынан басталып, биіктігі бойынша толық сыяды (заттар кесілмейді);
+   бос қалған сол жағы фотоның шетімен бірдей қараңғы түспен толтырылады. */
 .page-head--photo { position: relative; isolation: isolate; }
 .page-head--photo::before {
   content: ""; position: absolute; inset: var(--header-h) 0 0 0; z-index: -1;
-  background:
-    linear-gradient(90deg, rgba(18, 16, 14, 0.88) 0%, rgba(18, 16, 14, 0.6) 45%, rgba(18, 16, 14, 0) 70%),
-    var(--head-img) right var(--head-y, 50%) / cover no-repeat;
+  background: #070000 var(--head-img) right center / auto 100% no-repeat;
 }
 .page-head--photo p { color: #d4cfc4; max-width: 46ch; }
 .page-head--photo h1, .page-head--photo p { text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
-.page-head--collection { --head-img: url(../assets/head-collection.jpg); --head-y: 0%; }
-.page-head--music { --head-img: url(../assets/head-music.jpg); --head-y: 60%; }
-.page-head--about { --head-img: url(../assets/head-about.jpg); --head-y: 65%; }
+.page-head--collection { --head-img: url(../assets/head-collection.jpg); }
+.page-head--music { --head-img: url(../assets/head-music.jpg); }
+.page-head--about { --head-img: url(../assets/head-about.jpg); }
 @media (max-width: 768px) {
+  /* Телефонда мәтін бүкіл енді алады: заттар тұрған бөлік көрінеді, үсті қараңғыланады */
   .page-head--photo::before {
     background:
-      linear-gradient(180deg, rgba(18, 16, 14, 0.55) 0%, rgba(18, 16, 14, 0.8) 100%),
-      var(--head-img) 75% var(--head-y, 50%) / cover no-repeat;
+      linear-gradient(180deg, rgba(7, 0, 0, 0.55) 0%, rgba(7, 0, 0, 0.8) 100%),
+      #070000 var(--head-img) 85% center / auto 100% no-repeat;
   }
 }
 .breadcrumbs { display: flex; flex-wrap: wrap; gap: 8px; font-size: .9rem; color: var(--muted); margin-bottom: 16px; }
