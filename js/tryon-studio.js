@@ -136,13 +136,8 @@
 
   const fmtPct = (v) => Math.round(v * 100) + "%";
 
-  // FASHN VTON 1.5 санаттары: tops | bottoms | one-pieces. Бас киім, аяқ киім, белбеу — қолдамайды.
-  function aiCategory(exhibit) {
-    if (["koilek", "kalyndyq"].includes(exhibit.typeId)) return "one-pieces";
-    if (["shalbar", "beldemshe"].includes(exhibit.typeId)) return "bottoms";
-    if (exhibit.category === "syrt" || exhibit.category === "negizgi") return "tops";
-    return null;
-  }
+  // ЖИ арқылы киіп көру қай жәдігерге болатынын сервер айтады (vton_engine/categories.json):
+  // киім, бас киім (сәукеле, тақия, бөрік, кимешек ...) және аяқ киім (етік, мәсі)
   let aiHealth = null;
   function loadAiHealth() {
     if (!aiHealth) {
@@ -187,11 +182,15 @@
         <button type="button" class="btn btn--ghost btn--sm" data-act="ai-back" hidden>Қабаттастыруға оралу</button>
         <button type="button" class="btn btn--ghost btn--sm" data-act="save">Суретті сақтау</button>
         <label class="btn btn--ghost btn--sm" data-only="photo">Басқа фото<input type="file" accept="image/*" class="tos__file" hidden></label>
+        <button type="button" class="btn btn--accent btn--sm" data-act="snap" data-only="camera" hidden>Суретке түсіру</button>
         <button type="button" class="btn btn--ghost btn--sm" data-act="cam-off" data-only="camera" hidden>Камераны өшіру</button>
+        <button type="button" class="btn btn--accent btn--sm" data-act="ai-download" hidden>Нәтижені жүктеу</button>
       </div>
+      <progress class="tos__progress" max="100" value="0" hidden aria-label="ЖИ нәтижесі дайындалуда"></progress>
+      <label class="tos__compare" hidden><span>Кейін</span><input type="range" min="0" max="100" value="100" data-compare aria-label="Дейін / Кейін"><span>Дейін</span></label>
       <p class="tos__hint">Киімді жылжыту үшін сүйреңіз, өлшемін өзгерту үшін тышқан дөңгелегін айналдырыңыз.</p>
       <p class="tos__hint">Фото мен бейне тек сіздің браузеріңізде өңделеді, серверге жіберілмейді.</p>
-      <p class="tos__hint" data-ai-note hidden>«ЖИ арқылы киіп көру» батырмасын басқанда ғана фото MURA серверінің өз GPU-іне жіберіледі (FASHN VTON 1.5), басқа сервистерге берілмейді. Нәтиже 1–2 минутта дайын болады.</p>`;
+      <p class="tos__hint" data-ai-note hidden>«ЖИ арқылы киіп көру» батырмасын басқанда ғана фото MURA серверінің өз ЖИ движогына жіберіледі, басқа сервистерге берілмейді және сақталмайды. Нәтиже (1728 px-тен үлкен) 2–3 минутта дайын болады.</p>`;
 
     const $ = (s) => root.querySelector(s);
     const canvas = $(".tos__canvas");
@@ -200,18 +199,18 @@
     const video = $(".tos__video");
     const status = $(".tos__status");
     // ЖИ режимі: сервер қосулы және киім түрі FASHN-ге сай болса ғана көрінеді
-    const aiCat = aiCategory(exhibit);
     const aiBtn = $('[data-act="ai"]');
     const aiBack = $('[data-act="ai-back"]');
+    const aiDownload = $('[data-act="ai-download"]');
+    const progress = $(".tos__progress");
+    const compare = $(".tos__compare");
     let aiOn = false;
-    if (aiCat) {
-      loadAiHealth().then((h) => {
-        if (!st.alive || !h.enabled) return;
-        aiOn = true;
-        $("[data-ai-note]").hidden = false;
-        syncAiBtn();
-      });
-    }
+    loadAiHealth().then((h) => {
+      if (!st.alive || !h.enabled || !(h.exhibits || []).includes(String(exhibit.id))) return;
+      aiOn = true;
+      $("[data-ai-note]").hidden = false;
+      syncAiBtn();
+    });
     const ranges = {};
     root.querySelectorAll(".tos__range input").forEach((inp) => { ranges[inp.dataset.k] = inp; });
 
@@ -249,6 +248,7 @@
         const img = await loadImage(`catalog/cutouts/${key}.webp`);
         if (!st.alive) return;
         st.garment = img;
+        st.garmentKey = key;
         st.measure = measureGarment(img);
         syncAiBtn();
         root.querySelectorAll(".tos__view").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.photo === photoPath)));
@@ -398,7 +398,24 @@
       if (st.mode === "camera" && st.stream) return; // камера қосулы: сурет кадр сайын салынады
       const W = canvas.width, H = canvas.height;
       ctx.clearRect(0, 0, W, H);
-      if (st.mode === "photo" && st.aiResult) { ctx.drawImage(st.aiResult, 0, 0, W, H); return; }
+      if (st.mode === "photo" && st.aiResult) {
+        ctx.drawImage(st.aiResult, 0, 0, W, H);
+        if (st.compare < 1 && st.photo) {
+          // «Дейін»: түпнұсқа фото оң жақта (нәтиже жоғарыдан кеңейтілген болса, төменге тураланады)
+          const s = W / st.photo.naturalWidth, ph = st.photo.naturalHeight * s, cx = Math.round(W * st.compare);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cx, 0, W - cx, H);
+          ctx.clip();
+          ctx.fillStyle = "#181716";
+          ctx.fillRect(cx, 0, W - cx, H);
+          ctx.drawImage(st.photo, 0, H - ph, W, ph);
+          ctx.restore();
+          ctx.fillStyle = "#f5e11b";
+          ctx.fillRect(cx - Math.max(1, W / 600), 0, Math.max(2, W / 300), H);
+        }
+        return;
+      }
       if (st.mode === "photo" && st.photo) ctx.drawImage(st.photo, 0, 0, W, H);
       else drawPlaceholder(W, H);
       drawGarment(W, H);
@@ -471,6 +488,7 @@
       canvas.height = video.videoHeight || 720;
       stage.dataset.empty = "false";
       $('[data-act="cam-off"]').hidden = false;
+      $('[data-act="snap"]').hidden = false;
       st.smooth = null;
       setStatus("Дене нүктелері анықталуда…");
       let lm = null;
@@ -514,6 +532,8 @@
       video.srcObject = null;
       const off = $('[data-act="cam-off"]');
       if (off) off.hidden = true;
+      const sn = $('[data-act="snap"]');
+      if (sn) sn.hidden = true;
       if (st.mode === "camera") { stage.dataset.empty = "true"; canvas.width = 900; canvas.height = 1200; st.smooth = null; draw(); }
     }
 
@@ -522,7 +542,7 @@
       st.mode = mode;
       root.querySelectorAll(".tos__tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === mode)));
       root.querySelectorAll(".tos__empty").forEach((el) => { el.hidden = el.dataset.for !== mode; });
-      root.querySelectorAll("[data-only]").forEach((el) => { el.hidden = el.dataset.only !== mode || (el.dataset.act === "cam-off" && !st.stream); });
+      root.querySelectorAll("[data-only]").forEach((el) => { el.hidden = el.dataset.only !== mode || ((el.dataset.act === "cam-off" || el.dataset.act === "snap") && !st.stream); });
       syncAiBtn();
       setStatus("");
       resetAdj();
@@ -636,6 +656,8 @@
       if (act === "save") save();
       if (act === "ai") runAi();
       if (act === "ai-back") { clearAi(); fitCanvasToPhoto(); draw(); }
+      if (act === "ai-download") downloadAi();
+      if (act === "snap") snap();
     });
 
     function save() {
@@ -674,8 +696,45 @@
     }
     function clearAi() {
       st.aiResult = null;
+      st.aiUrl = "";
+      st.compare = 1;
       aiBack.hidden = true;
+      aiDownload.hidden = true;
+      compare.hidden = true;
+      compare.querySelector("input").value = 100;
       syncAiBtn();
+    }
+    compare.querySelector("input").addEventListener("input", (ev) => {
+      st.compare = Number(ev.target.value) / 100;
+      draw();
+    });
+    // Камерадағы кадрды (айнадағыдай) фото ретінде алу: содан кейін ЖИ арқылы киіп көруге болады
+    function snap() {
+      if (!st.stream || !video.videoWidth) return;
+      const c = document.createElement("canvas");
+      c.width = video.videoWidth;
+      c.height = video.videoHeight;
+      const x = c.getContext("2d");
+      x.translate(c.width, 0);
+      x.scale(-1, 1);
+      x.drawImage(video, 0, 0);
+      c.toBlob((b) => {
+        if (!b) return;
+        setMode("photo");
+        usePhoto(new File([b], "camera.jpg", { type: "image/jpeg" }));
+      }, "image/jpeg", 0.95);
+    }
+    async function downloadAi() {
+      if (!st.aiUrl) return;
+      const b = await fetch(st.aiUrl).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+      if (!b) return setStatus("Нәтиже серверде сақталмаған: қайта жасап көріңіз.");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(b);
+      a.download = `mura-${exhibit.id}-tryon.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     }
     // Сурет → JPEG dataURL (киім ақ фонда: FASHN «flat-lay» фотоны осылай күтеді)
     function toJpeg(img, maxSide, white, pad) {
@@ -694,14 +753,19 @@
       st.aiBusy = true;
       syncAiBtn();
       const t0 = Date.now();
-      const tick = () => setStatus(`ЖИ киімді кигізуде… ${Math.round((Date.now() - t0) / 1000)} с (әдетте 1–2 минут)`);
+      progress.hidden = false;
+      const tick = () => {
+        const sec = Math.round((Date.now() - t0) / 1000);
+        progress.value = Math.min(95, (sec / 150) * 100); // шамамен: әдетте 2–3 минут
+        setStatus(`ЖИ киімді кигізуде… ${sec} с (әдетте 2–3 минут)`);
+      };
       tick();
       try {
         const r = await fetch("api/tryon", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          // GPU сервері 2400 px-ке дейінгі фотоны қабылдайды: нәтиже сол өлшемде қайтады (FitMe enhance)
-          body: JSON.stringify({ person: toJpeg(st.photo, 2400, false, false), garment: toJpeg(st.garment, 1200, true, true), category: aiCat })
+          // Движок 2400 px-ке дейінгі фотоны қабылдайды; киімді сервер экспонат id бойынша өзі алады
+          body: JSON.stringify({ person: toJpeg(st.photo, 2400, false, false), exhibitId: exhibit.id, photoKey: st.garmentKey })
         });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.id) throw new Error(j.error || "start");
@@ -713,23 +777,30 @@
           const q = await fetch(`api/tryon/jobs/${j.id}`);
           s = await q.json().catch(() => ({ status: "failed" }));
           if (!q.ok) throw new Error(s.error || "status");
-          if (Date.now() - t0 > 6 * 60 * 1000) throw new Error("timeout");
+          if (Date.now() - t0 > 12 * 60 * 1000) throw new Error("timeout");
         }
         if (!st.alive) return;
-        if (s.status !== "completed") throw new Error("failed");
-        const img = await loadImage(`api/tryon/jobs/${j.id}/result`);
+        if (s.status !== "completed") throw new Error(s.error || "failed");
+        st.aiUrl = `api/tryon/jobs/${j.id}/result`;
+        const img = await loadImage(st.aiUrl);
         if (!st.alive) return;
         st.aiResult = img;
         // Нәтиже кішірейтілмейді: «Суретті сақтау» толық өлшемді (2400 px-ке дейін) файл береді
         canvas.width = img.naturalWidth;
         canvas.height = img.naturalHeight;
         aiBack.hidden = false;
+        aiDownload.hidden = false;
+        compare.hidden = false;
+        st.compare = 1;
         setStatus("Дайын! Бұл — ЖИ жасаған сурет: киім пішіні мен өрнегі түпнұсқадан сәл өзгеше болуы мүмкін.");
         draw();
       } catch (e) {
         const m = String(e && e.message);
-        setStatus(m === "busy" || m === "limit" ? "Сұраныс тым көп: біраз күтіп, қайталап көріңіз." : "ЖИ сервері қазір қолжетімсіз: жылдам қабаттастыруды пайдаланыңыз.");
+        setStatus(m === "pose" ? "Фотода бет пен дене (аяқ киім үшін — табан) толық көрінуі керек: басқа фото таңдаңыз."
+          : m === "busy" || m === "limit" || m === "queue" ? "Сұраныс тым көп: біраз күтіп, қайталап көріңіз."
+          : "ЖИ сервері қазір қолжетімсіз: жылдам қабаттастыруды пайдаланыңыз.");
       } finally {
+        progress.hidden = true;
         st.aiBusy = false;
         syncAiBtn();
       }

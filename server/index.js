@@ -112,7 +112,7 @@ const server = http.createServer((req, res) => {
         .catch((e) => { console.error(e); sendJson(res, 500, { error: "server" }); });
     });
   }
-  // ЖИ арқылы киіп көру (server/tryon.js): FASHN VTON GPU серверіне делдал
+  // ЖИ арқылы киіп көру (server/tryon.js): осы репозиторийдегі vton_engine-ге делдал
   if (url.pathname === "/api/tryon" || url.pathname.startsWith("/api/tryon/")) {
     const fail = (e) => { console.error(e); sendJson(res, 500, { error: "server" }); };
     if (req.method === "POST" && url.pathname === "/api/tryon") {
@@ -126,8 +126,9 @@ const server = http.createServer((req, res) => {
     }
     const m = /^\/api\/tryon\/jobs\/([a-f0-9]{6,40})(\/result)?$/.exec(url.pathname);
     if (req.method === "GET" && m) {
-      if (m[2]) return tryon.result(m[1], res).catch(fail);
-      return tryon.status(m[1]).then((out) => sendJson(res, out.status, out.body)).catch(fail);
+      const ip = req.socket.remoteAddress || "";
+      if (m[2]) return tryon.result(m[1], res, ip).catch(fail);
+      return tryon.status(m[1], ip).then((out) => sendJson(res, out.status, out.body)).catch(fail);
     }
     return sendJson(res, 404, { error: "not found" });
   }

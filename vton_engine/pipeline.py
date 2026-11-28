@@ -1,0 +1,287 @@
+"""
+MURA vton_engine — high-resolution try-on pipeline for an 8 GB GPU (RTX 4060).
+
+Clothing (tops / bottoms / one-pieces), FASHN VTON 1.5:
+  1. prepare   photo -> RGB, EXIF, long side 1728..2400 px (small photos are upscaled with
+               Real-ESRGAN first); human parsing; crop to the person (2:3, margin) so FASHN's
+               576x864 canvas is spent on the body, not the room
+  2. generate  FASHN VTON 1.5 (bf16, 45 steps, guidance 2.5) -> model weights parked on CPU
+  3. upscale   Real-ESRGAN x4 (tiles 256) back to the crop's real size, pasted into the photo;
+     refine    SD 1.5 + ControlNet Tile, strength 0.22, only inside the new garment (thread,
+               velvet, fur) -> parked on CPU
+  4. protect   face, hair, glasses, hands and background are copied back from the ORIGINAL
+               photo with a feathered mask: they stay exactly as in the user's photo
+Headwear / footwear: accessories.py places the museum item by pose (exact pixels, auto-padding
+on top for a tall сәукеле), the refiner only redraws a thin seam (shadow, hair, light), the item
+is pasted back on top, then step 4.
+
+VRAM: models are never on the GPU together; between steps the big ones go to CPU RAM and
+torch.cuda.empty_cache() is called (peak ~3.5 GB on top of what the desktop uses).
+"""
+from __future__ import annotations
+
+import gc
+import logging
+import os
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+from PIL import Image, ImageFilter
+
+HERE = Path(__file__).resolve().parent
+WEIGHTS = HERE / "weights"
+os.environ.setdefault("HF_HOME", str(WEIGHTS / "hf"))
+
+import accessories  # noqa: E402
+
+CATEGORIES = {"tops", "bottoms", "one-pieces", "headwear", "footwear"}
+FASHN_CATEGORIES = {"tops", "bottoms", "one-pieces"}
+
+STEPS = int(os.getenv("VTON_STEPS", "45"))
+GUIDANCE = float(os.getenv("VTON_GUIDANCE", "2.5"))  # 2.5 keeps print and texture closer than 1.5
+MIN_LONG, MAX_LONG = 1728, int(os.getenv("VTON_MAX_SIDE", "2400"))
+REFINE_STRENGTH = float(os.getenv("VTON_REFINE_STRENGTH", "0.22"))
+
+# fashn-human-parser labels
+LABELS = {"background": 0, "face": 1, "hair": 2, "top": 3, "dress": 4, "skirt": 5, "pants": 6, "belt": 7,
+          "bag": 8, "hat": 9, "scarf": 10, "glasses": 11, "arms": 12, "hands": 13, "legs": 14, "feet": 15,
+          "torso": 16, "jewelry": 17}
+GARMENT_IDS = [3, 4, 5, 6, 7, 10]
+PROTECT_IDS = [1, 2, 11, 13]  # face, hair, glasses, hands
+
+log = logging.getLogger("vton")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+
+
+def free_vram() -> None:
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+def _feather(mask: np.ndarray, radius: float) -> np.ndarray:
+    m = mask.astype(np.float32)
+    if radius > 0:
+        m = cv2.GaussianBlur(m, (0, 0), radius)
+    return np.clip(m, 0, 1)[..., None]
+
+
+class Engine:
+    def __init__(self):
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self._fashn = None
+        self._upscaler = None
+        self._refiner = None
+        self._refiner_failed = None
+
+    # ------------------------------------------------------------------ models
+    def fashn(self):
+        if self._fashn is None:
+            from fashn_vton import TryOnPipeline
+
+            self._fashn = TryOnPipeline(weights_dir=str(WEIGHTS), device=self.device)
+            self._fashn.tryon_model.to("cpu")  # parked until needed
+            free_vram()
+        return self._fashn
+
+    def parse(self, img: Image.Image, max_side: int = 1024) -> np.ndarray:
+        """Human-parser labels at the image's own size (runs on a <=1024 px copy)."""
+        k = min(1.0, max_side / max(img.size))
+        small = img.resize((round(img.width * k), round(img.height * k)), Image.BILINEAR) if k < 1 else img
+        seg = np.asarray(self.fashn().hp_model.predict(np.asarray(small.convert("RGB")))).astype(np.uint8)
+        if seg.shape[:2] != (img.height, img.width):
+            seg = cv2.resize(seg, img.size, interpolation=cv2.INTER_NEAREST)
+        return seg
+
+    def pose(self, img: Image.Image, max_side: int = 1024) -> np.ndarray:
+        """DWPose keypoints (134 x 2) in the image's pixels, -1 where not visible."""
+        k = min(1.0, max_side / max(img.size))
+        small = img.resize((round(img.width * k), round(img.height * k)), Image.BILINEAR) if k < 1 else img
+        det = self.fashn().pose_model
+        bgr = np.asarray(small.convert("RGB"))[..., ::-1].copy()
+        cand, subset = det.pose_estimation(bgr)
+        if len(cand) == 0:
+            raise ValueError("no person found on the photo")
+        if len(cand) > 1:
+            cand, subset = det._find_best_candidate(subset, cand)
+        kp = cand[0].astype(np.float64) / k
+        kp[subset[0] < 0.3] = -1
+        return kp
+
+    def upscaler(self):
+        if self._upscaler is None:
+            from upscaler import Upscaler
+
+            w = WEIGHTS / "4x-UltraSharp.pth"
+            if not w.exists() or os.getenv("VTON_UPSCALER", "esrgan") != "ultrasharp":
+                w = WEIGHTS / "RealESRGAN_x4plus.pth"
+            self._upscaler = Upscaler(w, device=self.device)
+        self._upscaler.net.to(self.device)
+        return self._upscaler
+
+    def park_upscaler(self):
+        if self._upscaler is not None:
+            self._upscaler.net.to("cpu")
+        free_vram()
+
+    def refiner_available(self) -> bool:
+        return self._refiner_failed is None
+
+    def refiner(self):
+        if self._refiner is None and self._refiner_failed is None:
+            try:
+                from refiner import Refiner
+
+                self._refiner = Refiner()
+            except Exception as exc:  # weights not downloaded or diffusers missing: skip refinement
+                self._refiner_failed = f"{type(exc).__name__}: {exc}"
+                log.warning("refiner off: %s", self._refiner_failed)
+        return self._refiner
+
+    # ------------------------------------------------------------------ steps
+    def _prepare(self, person: Image.Image) -> Image.Image:
+        img = person.convert("RGB")
+        long = max(img.size)
+        if long > MAX_LONG:
+            k = MAX_LONG / long
+            img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+        elif long < MIN_LONG:  # small photo: real detail from Real-ESRGAN, not a blurry resize
+            up = self.upscaler()(img)
+            self.park_upscaler()
+            k = MIN_LONG / long
+            img = up.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+        return img
+
+    @staticmethod
+    def _person_box(seg: np.ndarray, w: int, h: int, aspect: float = 576 / 864):
+        ys, xs = np.nonzero(seg > 0)
+        if not len(xs):
+            return 0, 0, w, h
+        x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+        bw, bh = (x1 - x0) * 1.15, (y1 - y0) * 1.08
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        if bw / bh > aspect:
+            bh = bw / aspect
+        else:
+            bw = bh * aspect
+        bw, bh = min(bw, w), min(bh, h)
+        x0 = int(max(0, min(w - bw, cx - bw / 2)))
+        y0 = int(max(0, min(h - bh, cy - bh / 2)))
+        return x0, y0, int(x0 + bw), int(y0 + bh)
+
+    def _protect(self, original: Image.Image, generated: Image.Image, seg_orig: np.ndarray,
+                 seg_gen: np.ndarray, keep_extra: np.ndarray | None = None,
+                 item_mask: np.ndarray | None = None) -> Image.Image:
+        """Step 4: original pixels for face/hair/glasses/hands and the background around the person."""
+        o = np.asarray(original.convert("RGB")).astype(np.float32)
+        g = np.asarray(generated.convert("RGB")).astype(np.float32)
+        protect = np.isin(seg_orig, PROTECT_IDS)
+        if item_mask is not None:          # a hat covers hair; a hood also covers the hair
+            protect &= ~item_mask
+        background = (seg_orig == 0) & (seg_gen == 0)
+        if item_mask is not None:
+            background &= ~item_mask
+        keep = protect | background
+        if keep_extra is not None:
+            keep |= keep_extra
+        r = max(1.5, 0.0025 * max(original.size))
+        a = _feather(keep, r)
+        out = o * a + g * (1 - a)
+        return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+    # ------------------------------------------------------------------ main
+    def run(self, person: Image.Image, garment: Image.Image, category: str, head_style: str | None = None,
+            refine: bool = True, seed: int = 42) -> Image.Image:
+        t0 = time.time()
+        base = self._prepare(person)
+        seg = self.parse(base)
+        log.info("prepared %sx%s in %.1fs", *base.size, time.time() - t0)
+        if category in FASHN_CATEGORIES:
+            out = self._clothing(base, seg, garment, category, refine, seed)
+        elif category == "headwear":
+            out = self._accessory(base, seg, garment, "headwear", head_style or "crown", refine, seed)
+        elif category == "footwear":
+            out = self._accessory(base, seg, garment, "footwear", None, refine, seed)
+        else:
+            raise ValueError(f"unknown category {category}")
+        log.info("done %sx%s in %.1fs", *out.size, time.time() - t0)
+        free_vram()
+        return out
+
+    def _clothing(self, base, seg, garment, category, refine, seed):
+        pipe = self.fashn()
+        # flat-lay cutout on white, as FASHN expects for product photos
+        g = garment.convert("RGBA")
+        pad = round(max(g.size) * 0.06)
+        white = Image.new("RGB", (g.width + 2 * pad, g.height + 2 * pad), "white")
+        white.paste(g, (pad, pad), g)
+
+        box = self._person_box(seg, *base.size)
+        crop = base.crop(box)
+        # step 2: generation (only the try-on model on the GPU)
+        pipe.tryon_model.to(self.device)
+        try:
+            gen = pipe(person_image=crop, garment_image=white, category=category, garment_photo_type="flat-lay",
+                       num_timesteps=STEPS, guidance_scale=GUIDANCE, seed=seed, segmentation_free=True).images[0]
+        finally:
+            pipe.tryon_model.to("cpu")
+            free_vram()
+        # step 3: x4 upscale to the crop's real size, pasted into the photo
+        up = self.upscaler()(gen)
+        self.park_upscaler()
+        up = up.resize(crop.size, Image.LANCZOS)
+        full = base.copy()
+        full.paste(up, box[:2])
+        seg_gen = self.parse(full)
+        garment_mask = np.zeros(seg.shape, bool)
+        x0, y0, x1, y1 = box
+        garment_mask[y0:y1, x0:x1] = np.isin(seg_gen[y0:y1, x0:x1], GARMENT_IDS)
+        if refine and garment_mask.any() and self.refiner():
+            m = Image.fromarray((garment_mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
+            full = self._refiner.run(full, m, strength=REFINE_STRENGTH, seed=seed)
+            free_vram()
+        # step 4: outside the crop everything is the original photo
+        outside = np.ones(seg.shape, bool)
+        outside[y0:y1, x0:x1] = False
+        return self._protect(base, full, seg, seg_gen, keep_extra=outside)
+
+    def _accessory(self, base, seg, item, kind, style, refine, seed):
+        kp = self.pose(base)
+        if kind == "headwear":
+            pl = accessories.place_headwear(base, kp, seg, item, style)
+        else:
+            pl = accessories.place_footwear(base, kp, item)
+        if pl.pad_top:
+            base = accessories.pad_top(base, pl.pad_top)
+            # 255 = "added area": not background, so step 4 keeps the redrawn strip, not the mirror
+            seg = np.vstack([np.full((pl.pad_top, seg.shape[1]), 255, np.uint8), seg])
+        comp = base.convert("RGBA")
+        comp.alpha_composite(pl.layer)
+        comp = comp.convert("RGB")
+        item_mask = np.asarray(pl.mask) > 127
+        if refine and self.refiner():
+            from refiner import band
+
+            seam = band(pl.mask, inner=3, outer=max(6, int(0.012 * max(base.size))))
+            if pl.pad_top:  # the mirrored strip above the photo is redrawn as well
+                s = np.asarray(seam).copy()
+                s[: pl.pad_top + 8] = 255
+                s[item_mask] = 0
+                seam = Image.fromarray(s)
+            comp = self._refiner.run(comp, seam, strength=0.5 if pl.pad_top else 0.42, seed=seed)
+            free_vram()
+            # the museum item stays exact: its inner pixels are pasted back over the refined seam
+            inner = cv2.erode(item_mask.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+            a = _feather(inner, 1.5)
+            c = np.asarray(comp).astype(np.float32)
+            it = np.asarray(pl.layer.convert("RGB")).astype(np.float32)
+            comp = Image.fromarray(np.clip(it * a + c * (1 - a), 0, 255).astype(np.uint8))
+        if kind == "headwear" and pl.style == "hood":
+            # the hood frames the face: the original face is put back on top of it
+            face = np.isin(seg, [1, 11])
+            item_cover = item_mask & ~face
+            return self._protect(base, comp, seg, seg, item_mask=item_cover)
+        return self._protect(base, comp, seg, seg, item_mask=item_mask)

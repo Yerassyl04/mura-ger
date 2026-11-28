@@ -34,3 +34,9 @@
 .tos__actions [hidden] { display: none; }
 .tos__actions label.btn, .tos__empty label.btn { cursor: pointer; }
 .tos__hint { margin: 0; font-size: .82rem; color: var(--muted); }
+
+/* ЖИ нәтижесі: прогресс және «Дейін / Кейін» салыстыру */
+.tos__progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.tos__progress[hidden], .tos__compare[hidden] { display: none; }
+.tos__compare { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: .88rem; color: var(--muted); }
+.tos__compare input { width: 100%; accent-color: var(--accent); }

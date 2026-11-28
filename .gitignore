@@ -11,3 +11,14 @@ __pycache__/
 
 # Құпия баптаулар (API кілттері)
 .env
+
+# Виртуалды киіп көру движогы (vton_engine): ауыр салмақтар мен кэш git-ке кірмейді
+*.safetensors
+*.pth
+*.bin
+*.onnx
+*.ckpt
+vton_engine/weights/
+vton_engine/dataset_cache/
+vton_engine/outputs/
+vton_engine/.venv/

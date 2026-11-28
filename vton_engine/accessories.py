@@ -1,0 +1,150 @@
+"""
+Headwear and footwear: the museum item itself (exact pixels of the cutout) is placed by pose,
+then only the seam is redrawn by the diffusion refiner (refiner.py, "harmonize").
+
+Why not generate them with FASHN: its category is a learned embedding with 3 classes
+(tops / bottoms / one-pieces). A new class needs real paired photos; see train_lora.py.
+
+Keypoints: DWPose (OpenPose-18 body + 6 foot + 68 face points), pixel coordinates, -1 = not visible.
+  body: 0 nose, 1 neck, 2 r-shoulder, 5 l-shoulder, 8 r-hip, 11 l-hip, 10 r-ankle, 13 l-ankle,
+        14 r-eye, 15 l-eye, 16 r-ear, 17 l-ear
+  foot: 18 l-big-toe, 19 l-small-toe, 20 l-heel, 21 r-big-toe, 22 r-small-toe, 23 r-heel
+  face: 24 + i, i = 68-point landmarks (0-16 jaw, 17-26 brows, 36-47 eyes)
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+from PIL import Image
+
+# Parser label ids (fashn-human-parser): see pipeline.LABELS
+FACE, HAIR = 1, 2
+
+
+@dataclass
+class Placement:
+    layer: Image.Image      # RGBA, same size as the (padded) photo, the item drawn at its place
+    mask: Image.Image       # L, opaque part of the item
+    pad_top: int            # rows added on top of the photo (headwear headroom)
+    style: str
+
+
+def _pt(kp: np.ndarray, i: int):
+    x, y = kp[i, 0], kp[i, 1]
+    return None if x < 0 or y < 0 else np.array([x, y], dtype=np.float64)
+
+
+def _mid(*pts):
+    pts = [p for p in pts if p is not None]
+    return None if not pts else np.mean(pts, axis=0)
+
+
+def _trim(img: Image.Image) -> Image.Image:
+    img = img.convert("RGBA")
+    box = img.getchannel("A").point(lambda a: 255 if a > 24 else 0).getbbox()
+    return img.crop(box) if box else img
+
+
+def _paste_rotated(size, item: Image.Image, ref_xy, target_xy, width: float, angle_rad: float):
+    """Scale `item` to `width`, rotate around its reference point, put that point on target."""
+    W, H = size
+    scale = width / item.width
+    it = item.resize((max(1, round(item.width * scale)), max(1, round(item.height * scale))), Image.LANCZOS)
+    rx, ry = ref_xy[0] * it.width, ref_xy[1] * it.height
+    # rotate around the reference point: pad so the point is the centre
+    cx, cy = it.width, it.height
+    canvas = Image.new("RGBA", (2 * cx, 2 * cy), (0, 0, 0, 0))
+    canvas.paste(it, (int(round(cx - rx)), int(round(cy - ry))))
+    canvas = canvas.rotate(-math.degrees(angle_rad), resample=Image.BICUBIC, center=(cx, cy))
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ox, oy = int(round(target_xy[0] - cx)), int(round(target_xy[1] - cy))
+    layer.paste(canvas, (ox, oy), canvas)
+    return layer
+
+
+def head_geometry(kp: np.ndarray, seg: np.ndarray):
+    """Head width, tilt, eye centre, forehead (brim line) and top of the head in photo pixels."""
+    le, re_ = _pt(kp, 15), _pt(kp, 14)
+    lear, rear = _pt(kp, 17), _pt(kp, 16)
+    nose = _pt(kp, 0)
+    eyes = _mid(le, re_)
+    if eyes is None or nose is None:
+        raise ValueError("face not found: take a frontal photo with the head visible")
+    a, b = (lear, rear) if lear is not None and rear is not None else (le, re_)
+    angle = math.atan2(a[1] - b[1], a[0] - b[0]) if a[0] > b[0] else math.atan2(b[1] - a[1], b[0] - a[0])
+    # width of face+hair at eye level from the parser is more reliable than the ears
+    ys, xs = np.nonzero(np.isin(seg, [FACE, HAIR]))
+    row = int(round(eyes[1]))
+    band = (ys > row - 6) & (ys < row + 6)
+    width = float(xs[band].max() - xs[band].min()) if band.any() else 2.2 * np.linalg.norm(le - re_)
+    top = float(ys.min()) if len(ys) else eyes[1] - 1.2 * width
+    brows = [_pt(kp, 24 + i) for i in range(17, 27)]
+    brow = _mid(*brows)
+    brow_y = brow[1] if brow is not None else eyes[1] - 0.18 * width
+    up = np.array([math.sin(angle), -math.cos(angle)])
+    return {"width": width, "angle": angle, "eyes": eyes, "nose": nose, "brow_y": brow_y, "top": top, "up": up}
+
+
+def place_headwear(photo: Image.Image, kp: np.ndarray, seg: np.ndarray, item: Image.Image, style: str = "crown") -> Placement:
+    item = _trim(item)
+    g = head_geometry(kp, seg)
+    W, H = photo.size
+    eyes, up = g["eyes"], g["up"]
+    if style == "hood":    # кимешек, жаулық: frames the face, falls on the shoulders
+        width, ref = g["width"] * 2.4, (0.5, 0.08)
+        target = eyes + up * (0.95 * g["width"])
+    elif style == "band":  # маңдайлық: across the forehead
+        width, ref = g["width"] * 1.15, (0.5, 0.5)
+        target = eyes + up * (0.55 * g["width"])
+    else:                  # crown: тақия, бөрік, сәукеле ... bottom edge on the forehead
+        width, ref = g["width"] * 1.18, (0.5, 0.94)
+        target = np.array([eyes[0], g["brow_y"]]) + up * (0.32 * g["width"])
+    height = width * item.height / item.width
+    # Auto-padding: a tall сәукеле must not be cut at the top of the photo
+    top_needed = target[1] - ref[1] * height
+    pad = int(math.ceil(max(0.0, -top_needed + 0.04 * H)))
+    size = (W, H + pad)
+    target = target + np.array([0, pad])
+    layer = _paste_rotated(size, item, ref, target, width, g["angle"])
+    mask = layer.getchannel("A").point(lambda a: 255 if a > 127 else 0)
+    return Placement(layer, mask, pad, style)
+
+
+def place_footwear(photo: Image.Image, kp: np.ndarray, item: Image.Image) -> Placement:
+    item = _trim(item)
+    lt, ls, lh = _pt(kp, 18), _pt(kp, 19), _pt(kp, 20)
+    rt, rs, rh = _pt(kp, 21), _pt(kp, 22), _pt(kp, 23)
+    la, ra = _pt(kp, 13), _pt(kp, 10)
+    pts = [p for p in (lt, ls, lh, rt, rs, rh, la, ra) if p is not None]
+    if len(pts) < 3 or (la is None and ra is None):
+        raise ValueError("feet not found: take a full-length photo with the feet visible")
+    pts = np.array(pts)
+    lk, rk = _pt(kp, 12), _pt(kp, 9)
+    knees = _mid(lk, rk)
+    ankles = _mid(la, ra)
+    span = float(pts[:, 0].max() - pts[:, 0].min())
+    width = max(span * 1.35, 0.5 * (np.linalg.norm(lk - rk) if lk is not None and rk is not None else span))
+    ground = float(pts[:, 1].max())
+    # a boot covers the shin: the top of the item is between ankle and knee
+    shin = (ground - knees[1]) if knees is not None else 1.2 * width
+    height = max(width * item.height / item.width, 0.2 * shin)
+    width = height * item.width / item.height
+    target = np.array([float(pts[:, 0].mean()), ground + 0.02 * height])
+    layer = _paste_rotated(photo.size, item, (0.5, 1.0), target, width, 0.0)
+    mask = layer.getchannel("A").point(lambda a: 255 if a > 127 else 0)
+    return Placement(layer, mask, 0, "feet")
+
+
+def pad_top(img: Image.Image, pad: int) -> Image.Image:
+    """Extend the photo upwards by mirroring the top rows (then blurred); the refiner redraws it."""
+    if pad <= 0:
+        return img
+    a = np.asarray(img.convert("RGB"))
+    src = a[: min(pad, a.shape[0])][::-1]
+    if src.shape[0] < pad:
+        src = cv2.resize(src, (a.shape[1], pad))
+    src = cv2.GaussianBlur(src, (0, 0), 6)
+    return Image.fromarray(np.vstack([src, a]))

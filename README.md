@@ -137,3 +137,34 @@ Rebuild the cutouts after adding photos (inside `.venv`, see Getting started):
 pip install "rembg[cpu]" pillow
 python tools/cut_garments.py            # only new photos;  --force to redo all;  --only <id> ... for some items
 ```
+
+### AI try-on engine (`vton_engine/`)
+The "AI try-on" button (photo mode, or a snapshot from the camera) sends the photo to MURA's own engine,
+which runs locally on an NVIDIA GPU (tested target: RTX 4060, 8 GB). Everything is free and open-source;
+no paid API, no external service. The result is 1728–2400 px on the long side.
+
+| Category | Exhibits | How |
+|---|---|---|
+| `tops`, `one-pieces`, `bottoms` | камзол, шапан, көйлек, шалбар, белдемше … | FASHN VTON 1.5 (Apache-2.0) generates the garment on the person |
+| `headwear` | сәукеле, тақия, бөрік, кимешек, жаулық, маңдайлық … | the museum item itself is placed by pose (exact ornament); auto-padding on top for a tall сәукеле |
+| `footwear` | етік, мәсі | placed on the feet by pose |
+
+Pipeline (`vton_engine/pipeline.py`), models are moved to the GPU one at a time:
+1. photo → long side 1728–2400 px (small photos upscaled with Real-ESRGAN), human parsing, crop to the person;
+2. FASHN VTON 1.5 (bf16, 45 steps, guidance 2.5);
+3. Real-ESRGAN ×4 (tiles 256) + light diffusion refiner (SD 1.5 + ControlNet Tile, strength 0.22, only inside the garment);
+   for headwear/footwear the refiner only redraws a thin seam (shadow, hair, light) and the item is pasted back on top;
+4. face, hair, glasses, hands and background are copied back from the original photo (feathered mask).
+
+`vton_engine/categories.json` (made by `prepare_dataset.py`) says which exhibits can be tried on and how.
+`train_lora.py` is an experimental LoRA script for new categories; it needs real paired photos
+(person without / with the same item) and has not been run. See its docstring.
+
+Run (Python 3.12, NVIDIA driver; ~5 GB of weights go to `vton_engine/weights/`, ignored by git):
+```
+vton_engine\setup.bat                                   # once: .venv, packages, weights, categories.json
+vton_engine\.venv\Scripts\python.exe vton_engine\server.py   # FastAPI on http://127.0.0.1:8001
+npm start                                               # MURA on http://localhost:8000 (Node.js 22.13+)
+```
+`MURA_VTON_URL` in `.env` changes the engine address (`off` disables the AI button).
+Engine API: `POST /api/vton/try-on` (multipart `person_image` + `exhibit_id` or `garment_image`, optional `category`), `GET /health`.

@@ -1,42 +1,54 @@
 /*
- * MURA — ЖИ арқылы виртуалды киіп көру: FASHN VTON 1.5 GPU серверіне делдал (proxy).
+ * MURA — ЖИ арқылы виртуалды киіп көру: vton_engine (FastAPI, 8001 порт) делдалы.
  *
- * GPU сервері — FitMe жобасының gpu_server/fashn_server.py (FASHN VTON 1.5 + адамды кесу,
- * Real-ESRGAN, нәтижені түпнұсқа фотоға қайта қою). Оның API-і: POST /jobs, GET /jobs/{id},
- * GET /jobs/{id}/result. Браузер GPU серверін тікелей көрмейді: барлық сұраныс осы жерден өтеді.
+ * vton_engine — осы репозиторийдегі өз движок (vton_engine/server.py): FASHN VTON 1.5 + Real-ESRGAN
+ * + SD 1.5 ControlNet Tile, бас киім мен аяқ киім үшін дәл орналастыру. Нәтиже 1728–2400 px.
+ * Браузер движокты тікелей көрмейді: барлық сұраныс осы жерден өтеді.
  *
- *   GET  /api/tryon/health            — { enabled, ready }
- *   POST /api/tryon                   — { person: dataURL, garment: dataURL, category } → { id }
- *   GET  /api/tryon/jobs/:id          — { status, error? }
- *   GET  /api/tryon/jobs/:id/result   — дайын сурет (JPEG/PNG)
+ *   GET  /api/tryon/health            — { enabled, ready, categories }
+ *   POST /api/tryon                   — { person: dataURL, exhibitId, photoKey? } → { id }
+ *   GET  /api/tryon/jobs/:id          — { status: queued|processing|completed|failed, seconds? }
+ *   GET  /api/tryon/jobs/:id/result   — дайын сурет (JPEG)
+ *
+ * Генерация 1–3 минут созылады, сондықтан сервер тапсырманы фонда орындайды, браузер күйін сұрап тұрады.
+ * Киім суретін браузер жібермейді: сервер оны экспонат id бойынша catalog/cutouts/ ішінен алады.
  *
  * Баптау (.env):
- *   MURA_TRYON_URL — GPU серверінің мекенжайы, мысалы http://127.0.0.1:7860 (бос болса, мүмкіндік өшік)
- *   MURA_TRYON_KEY — GPU серверінің кілті (FITME_GPU_KEY), сервер интернетте болса ғана қажет
+ *   MURA_VTON_URL — движоктың мекенжайы (әдепкі http://127.0.0.1:8001; "off" — мүмкіндікті өшіру)
  *
- * Қауіпсіздік: тек JPEG/PNG/WebP қабылданады, көлемі шектеулі; бір IP-ден бір уақытта бір тапсырма
- * және сағатына шектеулі сан; тек осы сервер жасаған тапсырмалардың нәтижесін алуға болады.
- * Фотолар дискке жазылмайды және журналға түспейді.
+ * Қауіпсіздік: тек JPEG/PNG/WebP, көлемі шектеулі; бір IP-ден бір уақытта бір тапсырма, сағатына
+ * шектеулі сан; кезекте ең көбі 4 тапсырма; нәтижені тек оны жасаған IP ала алады.
+ * Фотолар дискке жазылмайды және журналға түспейді; нәтиже 15 минуттан кейін жадтан өшіріледі.
  */
-const BASE = (process.env.MURA_TRYON_URL || "").replace(/\/+$/, "");
-const KEY = process.env.MURA_TRYON_KEY || "";
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+
+const BASE = (process.env.MURA_VTON_URL || "http://127.0.0.1:8001").replace(/\/+$/, "");
+const OFF = BASE === "off";
+const CATEGORIES_FILE = path.join(__dirname, "..", "vton_engine", "categories.json");
 
 const LIMITS = {
-  imageBytes: 12 * 1024 * 1024, // бір суреттің ең үлкен көлемі (2400 px фото сыяды)
-  perHour: 12,                 // бір IP-ден сағатына
-  jobTtlMs: 30 * 60 * 1000     // тапсырма туралы жазба осыншама сақталады
+  imageBytes: 12 * 1024 * 1024, // бір суреттің ең үлкен көлемі
+  perHour: 12,                  // бір IP-ден сағатына
+  queue: 4,                     // бір уақытта күтетін/орындалатын тапсырма
+  engineMs: 10 * 60 * 1000,     // бір генерацияның ең ұзақ уақыты
+  keepMs: 15 * 60 * 1000        // нәтиже жадта осыншама сақталады
 };
-const CATEGORIES = new Set(["tops", "bottoms", "one-pieces"]);
-const TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-const jobs = new Map();  // id -> { ip, created, done }
-const byIp = new Map();  // ip -> [уақыт белгілері]
+const jobs = new Map(); // id -> { ip, status, created, image?, seconds? }
+const byIp = new Map(); // ip -> [уақыт белгілері]
+let categories = null;
 
-const enabled = () => !!BASE;
-
-function headers(extra) {
-  return KEY ? { ...extra, "x-gpu-key": KEY } : { ...extra };
+function loadCategories() {
+  if (!categories) {
+    try { categories = JSON.parse(fs.readFileSync(CATEGORIES_FILE, "utf8")).items || {}; }
+    catch { categories = {}; }
+  }
+  return categories;
 }
+
+const enabled = () => !OFF;
 
 function decodeImage(dataUrl) {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
@@ -47,7 +59,7 @@ function decodeImage(dataUrl) {
 }
 
 function cleanup(now) {
-  for (const [id, j] of jobs) if (now - j.created > LIMITS.jobTtlMs) jobs.delete(id);
+  for (const [id, j] of jobs) if (now - j.created > LIMITS.keepMs) jobs.delete(id);
   for (const [ip, list] of byIp) {
     const fresh = list.filter((t) => now - t < 3600e3);
     if (fresh.length) byIp.set(ip, fresh); else byIp.delete(ip);
@@ -55,93 +67,87 @@ function cleanup(now) {
 }
 
 async function health() {
-  if (!enabled()) return { status: 200, body: { enabled: false, ready: false } };
+  if (OFF) return { status: 200, body: { enabled: false, ready: false } };
+  const cats = loadCategories();
+  const byCat = {};
+  for (const it of Object.values(cats)) byCat[it.category] = (byCat[it.category] || 0) + 1;
+  const exhibits = Object.keys(cats);
   try {
     const r = await fetch(BASE + "/health", { signal: AbortSignal.timeout(4000) });
     const j = await r.json();
-    return { status: 200, body: { enabled: true, ready: j.status === "ready" && (j.engines || ["fashn"]).includes("fashn") } };
+    return { status: 200, body: { enabled: true, ready: j.status === "ready", busy: !!j.busy, categories: byCat, exhibits } };
   } catch {
-    return { status: 200, body: { enabled: true, ready: false } };
+    return { status: 200, body: { enabled: true, ready: false, categories: byCat, exhibits } };
   }
+}
+
+// Экспонат бойынша санат (тек vton_engine/categories.json ішіндегілер)
+function exhibitInfo(id) {
+  return loadCategories()[String(id)] || null;
+}
+
+async function runJob(id, person, exhibitId, photoKey) {
+  const job = jobs.get(id);
+  job.status = "processing";
+  const t0 = Date.now();
+  try {
+    const form = new FormData();
+    form.append("person_image", new Blob([person.buf], { type: person.type }), "person");
+    form.append("exhibit_id", String(exhibitId));
+    if (photoKey) form.append("photo_key", photoKey);
+    const r = await fetch(BASE + "/api/vton/try-on", { method: "POST", body: form, signal: AbortSignal.timeout(LIMITS.engineMs) });
+    if (!r.ok || !/^image\/jpeg/.test(r.headers.get("content-type") || "")) {
+      const detail = await r.text().catch(() => "");
+      throw new Error(/face not found|no person|feet not found/i.test(detail) ? "pose" : "engine");
+    }
+    job.image = Buffer.from(await r.arrayBuffer());
+    job.status = "completed";
+  } catch (e) {
+    job.status = "failed";
+    job.error = e && e.message === "pose" ? "pose" : "engine";
+  }
+  job.seconds = Math.round((Date.now() - t0) / 1000);
 }
 
 async function create(body, ip) {
-  if (!enabled()) return { status: 503, body: { error: "disabled" } };
+  if (OFF) return { status: 503, body: { error: "disabled" } };
   const now = Date.now();
   cleanup(now);
+  const active = [...jobs.values()].filter((j) => j.status === "queued" || j.status === "processing");
+  if (active.some((j) => j.ip === ip)) return { status: 429, body: { error: "busy" } };
+  if (active.length >= LIMITS.queue) return { status: 429, body: { error: "queue" } };
   const recent = byIp.get(ip) || [];
   if (recent.length >= LIMITS.perHour) return { status: 429, body: { error: "limit" } };
-  for (const j of jobs.values()) if (j.ip === ip && !j.done) return { status: 429, body: { error: "busy" } };
 
   const person = decodeImage(body && body.person);
-  const garment = decodeImage(body && body.garment);
-  const category = String((body && body.category) || "");
-  if (!person || !garment || !CATEGORIES.has(category)) return { status: 400, body: { error: "bad input" } };
+  const exhibitId = String((body && body.exhibitId) || "");
+  const info = /^\d{1,9}$/.test(exhibitId) ? exhibitInfo(exhibitId) : null;
+  if (!person || !info) return { status: 400, body: { error: "bad input" } };
+  const keys = info.photos.map((p) => p.key);
+  const photoKey = keys.includes(body.photoKey) ? body.photoKey : keys[0];
 
-  const form = new FormData();
-  form.append("person_photo", new Blob([person.buf], { type: person.type }), "person." + TYPES[person.type]);
-  form.append("garment_photo", new Blob([garment.buf], { type: garment.type }), "garment." + TYPES[garment.type]);
-  form.append("category", category);
-  // FitMe тесттерімен таңдалған баптаулар (8 жұп фото, RTX 4060):
-  //   guidance 2,5 (1,5 емес) — өрнек пен матаның түрі дәлірек көшеді;
-  //   20 қадам (30 емес) — сапасы дерлік бірдей, ~30% жылдамырақ;
-  //   фото түрі «auto» — киім адамға (манекенге) кигізілген болса, сервер тек киімді алады.
-  // Адамды кесу, Real-ESRGAN және нәтижені түпнұсқа фотоға қайта қою GPU серверінің өзінде (enhance).
-  form.append("garment_photo_type", "auto");
-  form.append("num_timesteps", "20");
-  form.append("guidance_scale", "2.5");
-  form.append("seed", "42");
-  form.append("segmentation_free", "true");
-  form.append("enhance", "true");
-  form.append("upscale", "true");
-
-  let r;
-  try {
-    r = await fetch(BASE + "/jobs", { method: "POST", body: form, headers: headers(), signal: AbortSignal.timeout(30000) });
-  } catch {
-    return { status: 502, body: { error: "gpu offline" } };
-  }
-  if (!r.ok) return { status: 502, body: { error: "gpu error" } };
-  const j = await r.json();
-  if (!j.job_id || !/^[a-f0-9]{6,40}$/.test(j.job_id)) return { status: 502, body: { error: "gpu error" } };
-  jobs.set(j.job_id, { ip, created: now, done: false });
+  const id = crypto.randomBytes(8).toString("hex");
+  jobs.set(id, { ip, status: "queued", created: now });
   recent.push(now);
   byIp.set(ip, recent);
-  return { status: 200, body: { id: j.job_id } };
+  runJob(id, person, exhibitId, photoKey); // фонда; күйі /jobs/:id арқылы
+  return { status: 200, body: { id, category: info.category } };
 }
 
-async function status(id) {
+async function status(id, ip) {
   const job = jobs.get(id);
-  if (!job) return { status: 404, body: { error: "not found" } };
-  try {
-    const r = await fetch(`${BASE}/jobs/${id}`, { headers: headers(), signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return { status: 502, body: { error: "gpu error" } };
-    const j = await r.json();
-    if (j.status === "completed" || j.status === "failed") job.done = true;
-    return { status: 200, body: { status: j.status, error: j.status === "failed" ? "generation failed" : undefined } };
-  } catch {
-    return { status: 502, body: { error: "gpu offline" } };
-  }
+  if (!job || job.ip !== ip) return { status: 404, body: { error: "not found" } };
+  return { status: 200, body: { status: job.status, error: job.error, seconds: job.seconds } };
 }
 
-// Нәтиже суретін браузерге жіберу
-async function result(id, res) {
+async function result(id, res, ip) {
   const job = jobs.get(id);
-  if (!job) {
+  if (!job || job.ip !== ip || job.status !== "completed") {
     res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
     return res.end('{"error":"not found"}');
   }
-  try {
-    const r = await fetch(`${BASE}/jobs/${id}/result`, { headers: headers(), signal: AbortSignal.timeout(20000) });
-    const type = r.headers.get("content-type") || "";
-    if (!r.ok || !/^image\/(jpeg|png)$/.test(type)) throw new Error("bad result");
-    const buf = Buffer.from(await r.arrayBuffer());
-    res.writeHead(200, { "Content-Type": type, "Content-Length": buf.length, "Cache-Control": "no-store" });
-    res.end(buf);
-  } catch {
-    res.writeHead(502, { "Content-Type": "application/json; charset=utf-8" });
-    res.end('{"error":"gpu error"}');
-  }
+  res.writeHead(200, { "Content-Type": "image/jpeg", "Content-Length": job.image.length, "Cache-Control": "no-store" });
+  res.end(job.image);
 }
 
-module.exports = { enabled, health, create, status, result };
+module.exports = { enabled, health, create, status, result, _test: { decodeImage, exhibitInfo } };
