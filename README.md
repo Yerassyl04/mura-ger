@@ -117,3 +117,23 @@ Edit a file and restart the server. The database detects the change and updates 
 ## Privacy 
 - Favorites are stored in `localStorage`, only on the user's own device.
 - "Listen & identify" records the microphone only after a click. The browser computes the fingerprint hashes and sends only those to the server, never the audio. The microphone works only on `https://` or `localhost`.
+
+## Virtual try-on
+Each clothing item's page has a "Виртуалды киіп көру" (virtual try-on) section with two modes:
+
+- **With a photo** — upload a photo (or drag it in). The garment, with its background removed, is placed on the photo.
+  MediaPipe Pose finds the shoulders / head / waist and fits it automatically (head wear goes on the head, outerwear on the
+  shoulders, belts on the waist). It can then be dragged, resized (mouse wheel or two fingers), rotated and made
+  semi-transparent, and saved as a PNG.
+- **With the camera** — live webcam view; the garment follows the person in real time.
+
+Photos and video are processed only in the browser and never sent to the server. The MediaPipe library and pose model
+are loaded from public CDNs (jsdelivr.net, storage.googleapis.com) when the section is used; if they cannot be loaded,
+manual placement still works.
+
+Files: `js/tryon-studio.js`, `css/tryon.css`, garment cutouts in `catalog/cutouts/` (`<id>/NN.webp` + `index.json`).
+Rebuild the cutouts after adding photos (inside `.venv`, see Getting started):
+```
+pip install "rembg[cpu]" pillow
+python tools/cut_garments.py            # only new photos;  --force to redo all;  --only <id> ... for some items
+```

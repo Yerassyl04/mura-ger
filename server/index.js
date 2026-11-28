@@ -8,12 +8,13 @@ const path = require("node:path");
 const { openDb } = require("./db");
 const { createApi } = require("./api");
 const assistant = require("./assistant");
+const tryon = require("./tryon");
 
 const ROOT = path.join(__dirname, "..");
 const PORT = Number(process.env.PORT) || 8000;
 
 // Браузерге тек осы файлдар мен қалталар беріледі
-const PUBLIC = ["index.html", "assets/", "css/", "js/", "catalog/images/", "music/audio/"];
+const PUBLIC = ["index.html", "assets/", "css/", "js/", "catalog/images/", "catalog/cutouts/", "music/audio/"];
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -110,6 +111,25 @@ const server = http.createServer((req, res) => {
         .then((out) => sendJson(res, out.status, out.body))
         .catch((e) => { console.error(e); sendJson(res, 500, { error: "server" }); });
     });
+  }
+  // ЖИ арқылы киіп көру (server/tryon.js): FASHN VTON GPU серверіне делдал
+  if (url.pathname === "/api/tryon" || url.pathname.startsWith("/api/tryon/")) {
+    const fail = (e) => { console.error(e); sendJson(res, 500, { error: "server" }); };
+    if (req.method === "POST" && url.pathname === "/api/tryon") {
+      return readJson(req, 24 * 1024 * 1024, (err, body) => {
+        if (err) return sendJson(res, 400, { error: "bad" });
+        tryon.create(body, req.socket.remoteAddress || "").then((out) => sendJson(res, out.status, out.body)).catch(fail);
+      });
+    }
+    if (req.method === "GET" && url.pathname === "/api/tryon/health") {
+      return tryon.health().then((out) => sendJson(res, out.status, out.body)).catch(fail);
+    }
+    const m = /^\/api\/tryon\/jobs\/([a-f0-9]{6,40})(\/result)?$/.exec(url.pathname);
+    if (req.method === "GET" && m) {
+      if (m[2]) return tryon.result(m[1], res).catch(fail);
+      return tryon.status(m[1]).then((out) => sendJson(res, out.status, out.body)).catch(fail);
+    }
+    return sendJson(res, 404, { error: "not found" });
   }
   if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "Әдіс қолдау көрмейді" });
 

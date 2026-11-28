@@ -437,8 +437,8 @@
               </div>
               ${e.photos.length ? `<section class="prose tryon-block" id="tryon"><h2>${oyuIco(26)}Виртуалды киіп көру</h2>
                 <p>Өз фотоңызды жүктеп, «${esc(e.title)}» жәдігерін виртуалды түрде киіп көріңіз. Жасанды интеллект киімді фотоңызға дәл келтіріп орналастырады.</p>
-                <button type="button" class="btn btn--ghost" disabled>Фото жүктеу</button>
-                <p class="photo-credit">Мүмкіндік әзірленуде.</p>
+                ${window.MuraTryOn ? `<div data-tryon-root></div>` : `<button type="button" class="btn btn--ghost" disabled>Фото жүктеу</button>
+                <p class="photo-credit">Мүмкіндік әзірленуде.</p>`}
               </section>` : ""}
               <section class="prose" id="description"><h2>${oyuIco(26)}Сипаттамасы</h2>${e.description.map((p) => `<p>${esc(p)}</p>`).join("")}</section>
               ${t ? `<section class="prose" id="type"><h2>${oyuIco(26)}${esc(t.name)} туралы</h2><p>${esc(t.description)}</p><p><a class="link-arrow" href="#/collection?type=${t.id}">Барлық ${esc(t.name.toLocaleLowerCase("kk"))} жәдігерлері: ${t.exhibits.length} <span aria-hidden="true">→</span></a></p></section>` : ""}
@@ -470,6 +470,9 @@
     const tryBtn = main.querySelector("[data-scroll-to='tryon']");
     if (tryBtn) tryBtn.addEventListener("click", () => document.getElementById("tryon").scrollIntoView({ behavior: "smooth", block: "start" }));
     document.title = `${e.title} — MURA`;
+    // Виртуалды киіп көру (js/tryon-studio.js): беттен кеткенде камера өшіріледі
+    const tryRoot = main.querySelector("[data-tryon-root]");
+    if (tryRoot) return window.MuraTryOn.mount(tryRoot, e);
   }
 
   /* ---------- Ән-күй ---------- */
