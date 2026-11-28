@@ -687,7 +687,7 @@
       const x = c.getContext("2d");
       if (white) { x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); }
       x.drawImage(img, p, p, w, h);
-      return c.toDataURL("image/jpeg", 0.92);
+      return c.toDataURL("image/jpeg", 0.95);
     }
     async function runAi() {
       if (!st.photo || !st.garment || st.aiBusy) return;
@@ -700,7 +700,8 @@
         const r = await fetch("api/tryon", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ person: toJpeg(st.photo, 2000, false, false), garment: toJpeg(st.garment, 1200, true, true), category: aiCat })
+          // GPU сервері 2400 px-ке дейінгі фотоны қабылдайды: нәтиже сол өлшемде қайтады (FitMe enhance)
+          body: JSON.stringify({ person: toJpeg(st.photo, 2400, false, false), garment: toJpeg(st.garment, 1200, true, true), category: aiCat })
         });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.id) throw new Error(j.error || "start");
@@ -719,9 +720,9 @@
         const img = await loadImage(`api/tryon/jobs/${j.id}/result`);
         if (!st.alive) return;
         st.aiResult = img;
-        const rr = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
-        canvas.width = Math.round(img.naturalWidth * rr);
-        canvas.height = Math.round(img.naturalHeight * rr);
+        // Нәтиже кішірейтілмейді: «Суретті сақтау» толық өлшемді (2400 px-ке дейін) файл береді
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
         aiBack.hidden = false;
         setStatus("Дайын! Бұл — ЖИ жасаған сурет: киім пішіні мен өрнегі түпнұсқадан сәл өзгеше болуы мүмкін.");
         draw();

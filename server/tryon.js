@@ -22,7 +22,7 @@ const BASE = (process.env.MURA_TRYON_URL || "").replace(/\/+$/, "");
 const KEY = process.env.MURA_TRYON_KEY || "";
 
 const LIMITS = {
-  imageBytes: 8 * 1024 * 1024, // бір суреттің ең үлкен көлемі
+  imageBytes: 12 * 1024 * 1024, // бір суреттің ең үлкен көлемі (2400 px фото сыяды)
   perHour: 12,                 // бір IP-ден сағатына
   jobTtlMs: 30 * 60 * 1000     // тапсырма туралы жазба осыншама сақталады
 };
@@ -82,10 +82,18 @@ async function create(body, ip) {
   form.append("person_photo", new Blob([person.buf], { type: person.type }), "person." + TYPES[person.type]);
   form.append("garment_photo", new Blob([garment.buf], { type: garment.type }), "garment." + TYPES[garment.type]);
   form.append("category", category);
-  form.append("garment_photo_type", "flat-lay"); // мұражай фотолары — киім жеке, адамсыз
+  // FitMe тесттерімен таңдалған баптаулар (8 жұп фото, RTX 4060):
+  //   guidance 2,5 (1,5 емес) — өрнек пен матаның түрі дәлірек көшеді;
+  //   20 қадам (30 емес) — сапасы дерлік бірдей, ~30% жылдамырақ;
+  //   фото түрі «auto» — киім адамға (манекенге) кигізілген болса, сервер тек киімді алады.
+  // Адамды кесу, Real-ESRGAN және нәтижені түпнұсқа фотоға қайта қою GPU серверінің өзінде (enhance).
+  form.append("garment_photo_type", "auto");
   form.append("num_timesteps", "20");
-  form.append("guidance_scale", "1.5");
+  form.append("guidance_scale", "2.5");
   form.append("seed", "42");
+  form.append("segmentation_free", "true");
+  form.append("enhance", "true");
+  form.append("upscale", "true");
 
   let r;
   try {

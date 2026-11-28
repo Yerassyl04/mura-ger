@@ -116,7 +116,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === "/api/tryon" || url.pathname.startsWith("/api/tryon/")) {
     const fail = (e) => { console.error(e); sendJson(res, 500, { error: "server" }); };
     if (req.method === "POST" && url.pathname === "/api/tryon") {
-      return readJson(req, 24 * 1024 * 1024, (err, body) => {
+      return readJson(req, 36 * 1024 * 1024, (err, body) => {
         if (err) return sendJson(res, 400, { error: "bad" });
         tryon.create(body, req.socket.remoteAddress || "").then((out) => sendJson(res, out.status, out.body)).catch(fail);
       });
