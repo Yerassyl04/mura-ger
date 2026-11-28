@@ -93,15 +93,18 @@ def place_headwear(photo: Image.Image, kp: np.ndarray, seg: np.ndarray, item: Im
     g = head_geometry(kp, seg)
     W, H = photo.size
     eyes, up = g["eyes"], g["up"]
+    # forehead height: from the top of the hair to the eyebrows (measured on the parser + DWPose)
+    fh = max(0.15 * g["width"], g["brow_y"] - g["top"])
+    brow = np.array([eyes[0], g["brow_y"]])
     if style == "hood":    # кимешек, жаулық: frames the face, falls on the shoulders
-        width, ref = g["width"] * 2.4, (0.5, 0.08)
-        target = eyes + up * (0.95 * g["width"])
+        width, ref = g["width"] * 2.4, (0.5, 0.04)
+        target = brow + up * (1.15 * fh)
     elif style == "band":  # маңдайлық: across the forehead
-        width, ref = g["width"] * 1.15, (0.5, 0.5)
-        target = eyes + up * (0.55 * g["width"])
-    else:                  # crown: тақия, бөрік, сәукеле ... bottom edge on the forehead
-        width, ref = g["width"] * 1.18, (0.5, 0.94)
-        target = np.array([eyes[0], g["brow_y"]]) + up * (0.32 * g["width"])
+        width, ref = g["width"] * 1.1, (0.5, 0.5)
+        target = brow + up * (0.4 * fh)
+    else:                  # crown: тақия, бөрік, сәукеле ... the lower edge just above the eyebrows
+        width, ref = g["width"] * 1.12, (0.5, 0.96)
+        target = brow + up * (0.3 * fh)
     height = width * item.height / item.width
     # Auto-padding: a tall сәукеле must not be cut at the top of the photo
     top_needed = target[1] - ref[1] * height
@@ -113,7 +116,7 @@ def place_headwear(photo: Image.Image, kp: np.ndarray, seg: np.ndarray, item: Im
     return Placement(layer, mask, pad, style)
 
 
-def place_footwear(photo: Image.Image, kp: np.ndarray, item: Image.Image) -> Placement:
+def place_footwear(photo: Image.Image, kp: np.ndarray, item: Image.Image, seg: np.ndarray | None = None) -> Placement:
     item = _trim(item)
     lt, ls, lh = _pt(kp, 18), _pt(kp, 19), _pt(kp, 20)
     rt, rs, rh = _pt(kp, 21), _pt(kp, 22), _pt(kp, 23)
@@ -125,8 +128,12 @@ def place_footwear(photo: Image.Image, kp: np.ndarray, item: Image.Image) -> Pla
     lk, rk = _pt(kp, 12), _pt(kp, 9)
     knees = _mid(lk, rk)
     ankles = _mid(la, ra)
+    # the parser's "feet" area is more reliable than single keypoints (toes reach lower in a frontal view)
+    if seg is not None and (seg == 15).sum() > 200:
+        fy, fx = np.nonzero(seg == 15)
+        pts = np.vstack([pts, [[fx.min(), fy.max()], [fx.max(), fy.max()]]])
     span = float(pts[:, 0].max() - pts[:, 0].min())
-    width = max(span * 1.35, 0.5 * (np.linalg.norm(lk - rk) if lk is not None and rk is not None else span))
+    width = max(span * 1.25, 0.5 * (np.linalg.norm(lk - rk) if lk is not None and rk is not None else span))
     ground = float(pts[:, 1].max())
     # a boot covers the shin: the top of the item is between ankle and knee
     shin = (ground - knees[1]) if knees is not None else 1.2 * width
@@ -139,12 +146,16 @@ def place_footwear(photo: Image.Image, kp: np.ndarray, item: Image.Image) -> Pla
 
 
 def pad_top(img: Image.Image, pad: int) -> Image.Image:
-    """Extend the photo upwards by mirroring the top rows (then blurred); the refiner redraws it."""
+    """Extend the photo upwards with the colours of its top edge (blurred, with a little texture
+    from the wall right below); nothing of the person is copied. The refiner then redraws it."""
     if pad <= 0:
         return img
-    a = np.asarray(img.convert("RGB"))
-    src = a[: min(pad, a.shape[0])][::-1]
-    if src.shape[0] < pad:
-        src = cv2.resize(src, (a.shape[1], pad))
-    src = cv2.GaussianBlur(src, (0, 0), 6)
-    return Image.fromarray(np.vstack([src, a]))
+    a = np.asarray(img.convert("RGB")).astype(np.float32)
+    edge = cv2.GaussianBlur(a[:8].mean(axis=0, keepdims=True), (0, 0), sigmaX=12)   # 1 x W x 3
+    strip = np.repeat(edge, pad, axis=0)
+    # a faint copy of the wall texture of the top rows (high-pass), so the strip is not flat
+    tex_rows = a[:16]  # only the very top rows: they are wall, never the head
+    tex = tex_rows - cv2.GaussianBlur(tex_rows, (0, 0), 6)
+    tex = cv2.resize(tex, (a.shape[1], pad)) * 0.6
+    out = np.clip(strip + tex, 0, 255).astype(np.uint8)
+    return Image.fromarray(np.vstack([out, a.astype(np.uint8)]))

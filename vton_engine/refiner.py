@@ -35,7 +35,8 @@ class Refiner:
     def __init__(self):
         from diffusers import ControlNetModel, StableDiffusionControlNetInpaintPipeline
 
-        controlnet = ControlNetModel.from_pretrained(SD_TILE, torch_dtype=torch.float16, variant="fp16")
+        # the Tile ControlNet repo has only diffusion_pytorch_model.bin (fp32); it is cast to fp16 here
+        controlnet = ControlNetModel.from_pretrained(SD_TILE, torch_dtype=torch.float16)
         self.pipe = StableDiffusionControlNetInpaintPipeline.from_pretrained(
             SD_BASE, controlnet=controlnet, torch_dtype=torch.float16, variant="fp16",
             safety_checker=None, requires_safety_checker=False,

@@ -2,7 +2,7 @@
 MURA vton_engine — download all open weights into vton_engine/weights/ (ignored by git).
 
   python vton_engine/download_weights.py            # everything needed by server.py
-  python vton_engine/download_weights.py --no-sd    # skip the Stable Diffusion refiner (~2.7 GB)
+  python vton_engine/download_weights.py --no-sd    # skip the Stable Diffusion refiner (~3.6 GB)
   python vton_engine/download_weights.py --ultrasharp   # also 4x-UltraSharp (CC BY-NC-SA 4.0)
 
 Everything is free and open:
@@ -67,7 +67,7 @@ def main() -> None:
             "text_encoder/model.fp16.safetensors", "unet/diffusion_pytorch_model.fp16.safetensors",
             "vae/diffusion_pytorch_model.fp16.safetensors",
         ])
-        snapshot_download(SD_TILE, allow_patterns=["config.json", "diffusion_pytorch_model.fp16.safetensors"])
+        snapshot_download(SD_TILE, allow_patterns=["config.json", "diffusion_pytorch_model.bin"])
 
     print("Human parser (first use) ...")
     try:

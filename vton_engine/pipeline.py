@@ -42,7 +42,7 @@ FASHN_CATEGORIES = {"tops", "bottoms", "one-pieces"}
 
 STEPS = int(os.getenv("VTON_STEPS", "45"))
 GUIDANCE = float(os.getenv("VTON_GUIDANCE", "2.5"))  # 2.5 keeps print and texture closer than 1.5
-MIN_LONG, MAX_LONG = 1728, int(os.getenv("VTON_MAX_SIDE", "2400"))
+MIN_SHORT, MIN_LONG, MAX_LONG = 1152, 1728, int(os.getenv("VTON_MAX_SIDE", "2400"))
 REFINE_STRENGTH = float(os.getenv("VTON_REFINE_STRENGTH", "0.22"))
 
 # fashn-human-parser labels
@@ -144,15 +144,16 @@ class Engine:
     # ------------------------------------------------------------------ steps
     def _prepare(self, person: Image.Image) -> Image.Image:
         img = person.convert("RGB")
-        long = max(img.size)
-        if long > MAX_LONG:
-            k = MAX_LONG / long
-            img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
-        elif long < MIN_LONG:  # small photo: real detail from Real-ESRGAN, not a blurry resize
+        long, short = max(img.size), min(img.size)
+        # target: at least 1152 x 1728 (short x long side), at most 2400 on the long side
+        need = max(MIN_SHORT / short, MIN_LONG / long)
+        k = min(need, MAX_LONG / long) if need > 1 else min(1.0, MAX_LONG / long)
+        if k > 1:  # small photo: real detail from Real-ESRGAN, not a blurry resize
             up = self.upscaler()(img)
             self.park_upscaler()
-            k = MIN_LONG / long
             img = up.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+        elif k < 1:
+            img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
         return img
 
     @staticmethod
@@ -240,6 +241,14 @@ class Engine:
         x0, y0, x1, y1 = box
         garment_mask[y0:y1, x0:x1] = np.isin(seg_gen[y0:y1, x0:x1], GARMENT_IDS)
         if refine and garment_mask.any() and self.refiner():
+            # "ghosts": the old garment was there, the new one is not (e.g. a sweater sleeve under a
+            # sleeveless камзол) and FASHN left a vague patch -> redrawn more strongly
+            ghost = np.zeros(seg.shape, bool)
+            ghost[y0:y1, x0:x1] = np.isin(seg[y0:y1, x0:x1], GARMENT_IDS) & (seg_gen[y0:y1, x0:x1] == 0)
+            ghost = cv2.morphologyEx(ghost.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0
+            if ghost.sum() > 0.002 * ghost.size:
+                gm = Image.fromarray((ghost * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))
+                full = self._refiner.run(full, gm, strength=0.55, seed=seed)
             m = Image.fromarray((garment_mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
             full = self._refiner.run(full, m, strength=REFINE_STRENGTH, seed=seed)
             free_vram()
@@ -253,7 +262,7 @@ class Engine:
         if kind == "headwear":
             pl = accessories.place_headwear(base, kp, seg, item, style)
         else:
-            pl = accessories.place_footwear(base, kp, item)
+            pl = accessories.place_footwear(base, kp, item, seg)
         if pl.pad_top:
             base = accessories.pad_top(base, pl.pad_top)
             # 255 = "added area": not background, so step 4 keeps the redrawn strip, not the mirror
@@ -262,10 +271,25 @@ class Engine:
         comp.alpha_composite(pl.layer)
         comp = comp.convert("RGB")
         item_mask = np.asarray(pl.mask) > 127
+        leftover = None
+        if kind == "footwear":
+            # bare feet that the boots do not cover (toes in front) are painted out
+            leftover = (seg == 15) & ~item_mask
+            leftover = cv2.dilate(leftover.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+            leftover &= ~item_mask
+            if leftover.any():
+                c = cv2.inpaint(np.asarray(comp), leftover.astype(np.uint8) * 255, 7, cv2.INPAINT_TELEA)
+                comp = Image.fromarray(c)
+                seg = seg.copy()
+                seg[leftover] = 255  # "edited area": step 4 must not bring the original toes back
         if refine and self.refiner():
             from refiner import band
 
             seam = band(pl.mask, inner=3, outer=max(6, int(0.012 * max(base.size))))
+            if leftover is not None and leftover.any():
+                s = np.asarray(seam).copy()
+                s[leftover] = 255
+                seam = Image.fromarray(s)
             if pl.pad_top:  # the mirrored strip above the photo is redrawn as well
                 s = np.asarray(seam).copy()
                 s[: pl.pad_top + 8] = 255
