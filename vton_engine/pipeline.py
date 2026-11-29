@@ -50,6 +50,17 @@ ACCESSORY_STRENGTH = float(os.getenv("VTON_ACCESSORY_STRENGTH", "0.85"))
 ACCESSORY_CONTROL = float(os.getenv("VTON_ACCESSORY_CONTROL", "0.25"))   # Tile ControlNet: lower = freer redraw
 ACCESSORY_REF = float(os.getenv("VTON_ACCESSORY_REF", "0.8"))            # IP-Adapter: how close to the item
 
+def seg_free(category: str) -> bool:
+    """FASHN masking. Tops (камзол, кеудеше, жейде) are generated with the old garment masked out:
+    otherwise the old sleeves stay as pale "ghosts" around a sleeveless камзол (tested 2026-11-29).
+    Dresses and trousers keep segmentation_free (body and length preserved better).
+    VTON_SEG_FREE=1 / 0 forces one mode for every category."""
+    forced = os.getenv("VTON_SEG_FREE")
+    if forced in ("0", "1"):
+        return forced == "1"
+    return category != "tops"
+
+
 TYPE_WORDS = {
     "takiya": "embroidered takiya skullcap", "saukele": "tall conical saukele bridal headdress with fur trim",
     "borik": "fur-trimmed borik hat", "tymaq": "fur tymaq hat with ear flaps", "qalpaq": "white felt kalpak hat",
@@ -254,7 +265,8 @@ class Engine:
         pipe.tryon_model.to(self.device)
         try:
             gen = pipe(person_image=crop, garment_image=white, category=category, garment_photo_type="flat-lay",
-                       num_timesteps=STEPS, guidance_scale=GUIDANCE, seed=seed, segmentation_free=True).images[0]
+                       num_timesteps=STEPS, guidance_scale=GUIDANCE, seed=seed,
+                       segmentation_free=seg_free(category)).images[0]
         finally:
             pipe.tryon_model.to("cpu")
             free_vram()
