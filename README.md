@@ -168,3 +168,16 @@ npm start                                               # MURA on http://localho
 ```
 `MURA_VTON_URL` in `.env` changes the engine address (`off` disables the AI button).
 Engine API: `POST /api/vton/try-on` (multipart `person_image` + `exhibit_id` or `garment_image`, optional `category`), `GET /health`.
+
+Measured on an RTX 4060 Laptop (8 GB): clothing 110–230 s per try-on (45 steps; `VTON_STEPS=20` is about twice as fast with
+almost the same quality), headwear/footwear 20–45 s; peak VRAM 3.6 GB; output 1152×2045 for a 1014×1800 photo.
+
+Known limits:
+- FASHN shortens long robes and dresses (көйлек, шапан) to about knee length; very wide old clothes can leave a pale
+  "ghost" of the old sleeve that the refiner only partly repaints.
+- Headwear and footwear are the museum photos placed by pose with a redrawn seam, not generated: a profile view or a
+  covered face/feet is refused ("face not found" / "feet not found"). Кимешек and жаулық frame the face; fragments
+  (only the embroidered part) look like a frame.
+- Teaching FASHN new categories needs real paired photos (see `vton_engine/train_lora.py`).
+- Windows: keep the project in a short path (e.g. `D:\mura-ger`). In very deep folders pip and the Hugging Face cache
+  hit the 260-character path limit; then set `HF_HOME` to a short folder.
