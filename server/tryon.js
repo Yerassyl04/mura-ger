@@ -21,6 +21,7 @@
  * Фотолар дискке жазылмайды және журналға түспейді; нәтиже 15 минуттан кейін жадтан өшіріледі.
  */
 const fs = require("node:fs");
+const http = require("node:http");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
@@ -86,21 +87,47 @@ function exhibitInfo(id) {
   return loadCategories()[String(id)] || null;
 }
 
+// POST multipart to the engine with node:http: the built-in fetch (undici) gives up waiting for
+// response headers after 300 s, and a large photo with 45 steps can take longer.
+function postEngine(fields, file) {
+  return new Promise((resolve, reject) => {
+    const boundary = "----mura" + crypto.randomBytes(12).toString("hex");
+    const parts = [];
+    for (const [k, v] of Object.entries(fields)) {
+      parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`));
+    }
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${file.name}"; filename="${file.name}"\r\nContent-Type: ${file.type}\r\n\r\n`));
+    parts.push(file.buf, Buffer.from(`\r\n--${boundary}--\r\n`));
+    const body = Buffer.concat(parts);
+    const req = http.request(BASE + "/api/vton/try-on", {
+      method: "POST",
+      headers: { "Content-Type": `multipart/form-data; boundary=${boundary}`, "Content-Length": body.length },
+      timeout: LIMITS.engineMs
+    }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode, type: res.headers["content-type"] || "", body: Buffer.concat(chunks) }));
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+
 async function runJob(id, person, exhibitId, photoKey) {
   const job = jobs.get(id);
   job.status = "processing";
   const t0 = Date.now();
   try {
-    const form = new FormData();
-    form.append("person_image", new Blob([person.buf], { type: person.type }), "person");
-    form.append("exhibit_id", String(exhibitId));
-    if (photoKey) form.append("photo_key", photoKey);
-    const r = await fetch(BASE + "/api/vton/try-on", { method: "POST", body: form, signal: AbortSignal.timeout(LIMITS.engineMs) });
-    if (!r.ok || !/^image\/jpeg/.test(r.headers.get("content-type") || "")) {
-      const detail = await r.text().catch(() => "");
+    const fields = { exhibit_id: String(exhibitId) };
+    if (photoKey) fields.photo_key = photoKey;
+    const r = await postEngine(fields, { name: "person_image", type: person.type, buf: person.buf });
+    if (r.status !== 200 || !/^image\/jpeg/.test(r.type)) {
+      const detail = r.body.toString("utf8", 0, 2000);
       throw new Error(/face not found|no person|feet not found/i.test(detail) ? "pose" : "engine");
     }
-    job.image = Buffer.from(await r.arrayBuffer());
+    job.image = r.body;
     job.status = "completed";
   } catch (e) {
     job.status = "failed";
