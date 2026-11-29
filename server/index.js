@@ -114,11 +114,18 @@ const server = http.createServer((req, res) => {
   }
   // ЖИ арқылы киіп көру (server/tryon.js): осы репозиторийдегі vton_engine-ге делдал
   if (url.pathname === "/api/tryon" || url.pathname.startsWith("/api/tryon/")) {
+    // Behind a Cloudflare Tunnel every visitor arrives from 127.0.0.1 (cloudflared); then the visitor's
+    // own address is in CF-Connecting-IP, so the per-visitor limits stay per visitor. The header is
+    // trusted only from the local tunnel, never from a direct connection.
+    const peer = req.socket.remoteAddress || "";
+    const local = peer === "127.0.0.1" || peer === "::1" || peer === "::ffff:127.0.0.1";
+    const cf = String(req.headers["cf-connecting-ip"] || "");
+    const clientIp = local && /^[0-9a-fA-F:.]{3,45}$/.test(cf) ? cf : peer;
     const fail = (e) => { console.error(e); sendJson(res, 500, { error: "server" }); };
     if (req.method === "POST" && url.pathname === "/api/tryon") {
       return readJson(req, 36 * 1024 * 1024, (err, body) => {
         if (err) return sendJson(res, 400, { error: "bad" });
-        tryon.create(body, req.socket.remoteAddress || "").then((out) => sendJson(res, out.status, out.body)).catch(fail);
+        tryon.create(body, clientIp).then((out) => sendJson(res, out.status, out.body)).catch(fail);
       });
     }
     if (req.method === "GET" && url.pathname === "/api/tryon/health") {
@@ -126,7 +133,7 @@ const server = http.createServer((req, res) => {
     }
     const m = /^\/api\/tryon\/jobs\/([a-f0-9]{6,40})(\/result)?$/.exec(url.pathname);
     if (req.method === "GET" && m) {
-      const ip = req.socket.remoteAddress || "";
+      const ip = clientIp;
       if (m[2]) return tryon.result(m[1], res, ip).catch(fail);
       return tryon.status(m[1], ip).then((out) => sendJson(res, out.status, out.body)).catch(fail);
     }
