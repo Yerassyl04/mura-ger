@@ -51,6 +51,10 @@ ACCESSORY_STRENGTH = float(os.getenv("VTON_ACCESSORY_STRENGTH", "0.85"))
 ACCESSORY_CONTROL = float(os.getenv("VTON_ACCESSORY_CONTROL", "0.25"))   # Tile ControlNet: lower = freer redraw
 ACCESSORY_REF = float(os.getenv("VTON_ACCESSORY_REF", "0.8"))            # IP-Adapter: how close to the item
 
+# garments worn over other clothes (the person's own top stays visible under them)
+OUTERWEAR = {"kamzol", "kezekei", "shapan", "shekpen", "beshpet", "ishik", "kupi"}
+
+
 def seg_free(category: str) -> bool:
     """FASHN masking. Tops (камзол, кеудеше, жейде) are generated with the old garment masked out:
     otherwise the old sleeves stay as pale "ghosts" around a sleeveless камзол (tested 2026-11-29).
@@ -242,7 +246,7 @@ class Engine:
         seg = self.parse(base)
         log.info("prepared %sx%s in %.1fs", *base.size, time.time() - t0)
         if category in FASHN_CATEGORIES:
-            out = self._clothing(base, seg, garment, category, refine, seed)
+            out = self._clothing(base, seg, garment, category, refine, seed, garment_type)
         elif category == "headwear":
             out = self._accessory(base, seg, garment, "headwear", head_style or "crown", refine, seed, garment_type)
         elif category == "footwear":
@@ -253,7 +257,7 @@ class Engine:
         free_vram()
         return out
 
-    def _clothing(self, base, seg, garment, category, refine, seed):
+    def _clothing(self, base, seg, garment, category, refine, seed, garment_type=None):
         pipe = self.fashn()
         # flat-lay cutout on white, as FASHN expects for product photos
         g = garment.convert("RGBA")
@@ -289,7 +293,15 @@ class Engine:
         # step 4: outside the crop everything is the original photo
         outside = np.ones(seg.shape, bool)
         outside[y0:y1, x0:x1] = False
-        result = self._protect(base, full, seg, seg_gen, keep_extra=outside)
+        keep = outside
+        if garment_type in OUTERWEAR:
+            # Worn OVER the person's own clothes: FASHN replaces the old top, so where the original had
+            # clothing and the result shows bare skin (chest in the opening of a камзол, arms beside a
+            # sleeveless one) the person's own T-shirt / shirt / dress is put back under the new garment.
+            under = np.isin(seg, [3, 4, 5, 10]) & np.isin(seg_gen, [12, 16])
+            under = cv2.morphologyEx(under.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0
+            keep = keep | under
+        result = self._protect(base, full, seg, seg_gen, keep_extra=keep)
         # "Ghosts": where the old garment was (e.g. a T-shirt sleeve beside a sleeveless камзол) the
         # result is background, but that background is FASHN's soft redraw next to the sharp original
         # wall that step 4 put back -> a visible pale patch. It is repainted AFTER step 4, from the sharp
