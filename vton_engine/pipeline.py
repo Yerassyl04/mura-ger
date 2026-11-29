@@ -44,7 +44,7 @@ STEPS = int(os.getenv("VTON_STEPS", "45"))
 GUIDANCE = float(os.getenv("VTON_GUIDANCE", "2.5"))  # 2.5 keeps print and texture closer than 1.5
 MIN_SHORT, MIN_LONG, MAX_LONG = 1152, 1728, int(os.getenv("VTON_MAX_SIDE", "2400"))
 REFINE_STRENGTH = float(os.getenv("VTON_REFINE_STRENGTH", "0.22"))
-HEM_EXTEND = os.getenv("VTON_HEM_EXTEND", "1") == "1"  # long robes/dresses: paint the hem down to the real length
+HEM_EXTEND = os.getenv("VTON_HEM_EXTEND", "0") == "1"  # OFF: SD 1.5 cannot reproduce dense ornament (artefacts, 2026-11-29)
 # headwear/footwear: "rerender" (realistic, ornament close to the item) or "exact" (museum pixels, seam only)
 ACCESSORY_MODE = os.getenv("VTON_ACCESSORY_MODE", "rerender")
 ACCESSORY_STRENGTH = float(os.getenv("VTON_ACCESSORY_STRENGTH", "0.85"))
