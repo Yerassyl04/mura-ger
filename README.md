@@ -163,6 +163,7 @@ Pipeline (`vton_engine/pipeline.py`), models are moved to the GPU one at a time:
 Run (Python 3.12, NVIDIA driver; ~5 GB of weights go to `vton_engine/weights/`, ignored by git):
 ```
 vton_engine\setup.bat                                   # once: .venv, packages, weights, categories.json
+START_MURA.bat                                          # then: starts the engine + the site and opens the browser
 vton_engine\.venv\Scripts\python.exe vton_engine\server.py   # FastAPI on http://127.0.0.1:8001
 npm start                                               # MURA on http://localhost:8000 (Node.js 22.13+)
 ```
