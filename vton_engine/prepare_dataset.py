@@ -50,6 +50,8 @@ BY_CATEGORY = {"bas": "headwear", "ayaq": "footwear"}
 #   hood  — frames the face and falls on the shoulders (кимешек, жаулық)
 #   band  — across the forehead (маңдайлық)
 HEAD_STYLE = {"kimeshek": "hood", "zhauliq": "hood", "mandailyq": "band"}
+# museum photos that show ONE boot: the engine mirrors it into a pair
+SINGLE_BOOT = {"7964"}
 
 # Museum photos that cannot be tried on, whatever the background removal does
 # (checked by eye on the contact sheets of all 190 cutouts, 2026-11-29)
@@ -58,6 +60,12 @@ EXCLUDE = {
     "6080": "the cutout contains a mannequin's/person's face",
     "6140": "a whole dressed mannequin, the item is tiny",
     "48663": "a narrow strip (fragment), not a wearable shape",
+    # кимешек fragments: only the embroidered strip/frame survived (checked on test try-ons, 2026-11-29)
+    "48845": "кимешек fragment (embroidered strip)",
+    "48852": "кимешек fragment (embroidered strip)",
+    "48873": "кимешек fragment (embroidered frame)",
+    "8990": "кимешек fragment (embroidered frame with ties)",
+    "134520": "кимешек fragment (embroidered U-frame)",
 }
 
 
@@ -104,6 +112,7 @@ def main() -> None:
                 "category": cat,
                 "type": t["id"],
                 "head_style": HEAD_STYLE.get(t["id"], "crown") if cat == "headwear" else None,
+                "single": str(e["id"]) in SINGLE_BOOT,
                 "photos": photos,
             }
             counts[cat] = counts.get(cat, 0) + 1

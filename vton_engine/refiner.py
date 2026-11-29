@@ -58,7 +58,8 @@ class Refiner:
     @torch.inference_mode()
     def run(self, image: Image.Image, mask: Image.Image, strength: float, steps: int = 30,
             seed: int = 42, max_side: int = 1024, control: float = 1.0, prompt: str = PROMPT,
-            ref: Image.Image | None = None, ref_scale: float = 0.7, min_side: int = 512) -> Image.Image:
+            ref: Image.Image | None = None, ref_scale: float = 0.7, min_side: int = 512,
+            feather: float = 3) -> Image.Image:
         """Masked img2img inside the bounding box of `mask`; returns the full image."""
         box = mask.point(lambda v: 255 if v > 8 else 0).getbbox()
         if not box:
@@ -88,7 +89,7 @@ class Refiner:
         ).images[0]
         out = out.resize((cw, ch), Image.LANCZOS)
         # Only the masked part changes (soft edge), everything else keeps the input pixels
-        soft = mcrop.filter(ImageFilter.GaussianBlur(3))
+        soft = mcrop.filter(ImageFilter.GaussianBlur(feather))
         merged = Image.composite(out, crop, soft)
         result = image.copy()
         result.paste(merged, (x0, y0))

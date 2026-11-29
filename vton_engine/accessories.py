@@ -103,8 +103,16 @@ def place_headwear(photo: Image.Image, kp: np.ndarray, seg: np.ndarray, item: Im
     W, H = photo.size
     eyes, up = g["eyes"], g["up"]
     # forehead height: from the top of the hair to the eyebrows (measured on the parser + DWPose)
-    fh = max(0.15 * g["width"], g["brow_y"] - g["top"])
+    # clamped to the head width: a tall quiff or loose long hair must not lift the hat off the head
+    fh = float(np.clip(g["brow_y"] - g["top"], 0.25 * g["width"], 0.55 * g["width"]))
     brow = np.array([eyes[0], g["brow_y"]])
+    # centre of the skull (hair + face above the eyebrows): for a turned or tilted head it is not
+    # above the eyes, and a hat centred on the eyes would leave half of the head bare
+    head = np.isin(seg, [FACE, HAIR])
+    rows = slice(int(max(0, g["top"])), int(max(g["top"] + 1, g["brow_y"])))
+    cols = np.nonzero(head[rows].any(axis=0))[0]
+    if len(cols):
+        brow[0] = (cols.min() + cols.max()) / 2
     if style == "hood":    # кимешек, жаулық: frames the face, falls on the shoulders
         width, ref = g["width"] * 2.4, (0.5, 0.04)
         target = brow + up * (1.15 * fh)
@@ -112,21 +120,35 @@ def place_headwear(photo: Image.Image, kp: np.ndarray, seg: np.ndarray, item: Im
         width, ref = g["width"] * 1.1, (0.5, 0.5)
         target = brow + up * (0.4 * fh)
     else:                  # crown: тақия, бөрік, сәукеле ... the lower edge just above the eyebrows
-        width, ref = g["width"] * 1.18, (0.5, brim_row(item))
-        target = brow + up * (0.18 * fh)
+        width, ref = g["width"] * 1.3, (0.5, brim_row(item))   # a hat is wider than the head (hair, ears)
+        target = brow + up * (0.1 * fh)
     height = width * item.height / item.width
     # Auto-padding: a tall сәукеле must not be cut at the top of the photo
     top_needed = target[1] - ref[1] * height
     pad = int(math.ceil(max(0.0, -top_needed + 0.04 * H)))
     size = (W, H + pad)
     target = target + np.array([0, pad])
-    layer = _paste_rotated(size, item, ref, target, width, g["angle"])
+    # cloth (кимешек, жаулық) hangs down: it follows only half of a head tilt
+    angle = g["angle"] * (0.5 if style == "hood" else 1.0)
+    layer = _paste_rotated(size, item, ref, target, width, angle)
     mask = layer.getchannel("A").point(lambda a: 255 if a > 127 else 0)
     return Placement(layer, mask, pad, style)
 
 
+def as_pair(item: Image.Image, force: bool = False) -> Image.Image:
+    """A museum photo of ONE boot becomes a pair: the boot and its mirror image (narrow tall photos
+    automatically, others when categories.json marks them "single")."""
+    if not force and item.width / item.height >= 0.6:
+        return item
+    gap = int(0.08 * item.width)
+    pair = Image.new("RGBA", (2 * item.width + gap, item.height), (0, 0, 0, 0))
+    pair.paste(item.transpose(Image.FLIP_LEFT_RIGHT), (0, 0))
+    pair.paste(item, (item.width + gap, 0))
+    return pair
+
+
 def place_footwear(photo: Image.Image, kp: np.ndarray, item: Image.Image, seg: np.ndarray | None = None) -> Placement:
-    item = _trim(item)
+    item = as_pair(_trim(item))
     lt, ls, lh = _pt(kp, 18), _pt(kp, 19), _pt(kp, 20)
     rt, rs, rh = _pt(kp, 21), _pt(kp, 22), _pt(kp, 23)
     la, ra = _pt(kp, 13), _pt(kp, 10)
@@ -152,6 +174,34 @@ def place_footwear(photo: Image.Image, kp: np.ndarray, item: Image.Image, seg: n
     layer = _paste_rotated(photo.size, item, (0.5, 1.0), target, width, 0.0)
     mask = layer.getchannel("A").point(lambda a: 255 if a > 127 else 0)
     return Placement(layer, mask, 0, "feet")
+
+
+def drape_mask(kp: np.ndarray, seg: np.ndarray, pad: int = 0) -> np.ndarray:
+    """Where a shawl lies when it is draped: over the head and hair, down the sides of the face and over
+    the shoulders (the face itself is cut out later). Coordinates of the padded photo."""
+    h, w = seg.shape
+    m = np.zeros((h, w), np.uint8)
+    head = np.isin(seg, [FACE, HAIR])
+    ys, xs = np.nonzero(head)
+    sl, sr = _pt(kp, 5), _pt(kp, 2)
+    if not len(ys) or sl is None or sr is None:
+        return head
+    hx0, hx1, hy0 = xs.min(), xs.max(), ys.min()
+    hw = hx1 - hx0
+    sy = (sl[1] + sr[1]) / 2 + pad
+    sx0, sx1 = min(sl[0], sr[0]), max(sl[0], sr[0])
+    # a flat shawl worn over the shoulders: from the base of the neck over both shoulders, ending in a
+    # point on the chest (the head stays free: a flat photo cannot be wrapped round a head convincingly)
+    neck_y = sy - 0.35 * hw
+    cx = (sx0 + sx1) / 2
+    poly = np.array([
+        [cx - 0.45 * hw, neck_y], [cx + 0.45 * hw, neck_y],
+        [sx1 + 0.3 * hw, sy + 0.1 * hw], [sx1 + 0.2 * hw, sy + 0.6 * hw],
+        [cx, sy + 1.6 * hw],
+        [sx0 - 0.2 * hw, sy + 0.6 * hw], [sx0 - 0.3 * hw, sy + 0.1 * hw],
+    ], np.int32)
+    cv2.fillPoly(m, [poly], 1)
+    return (m > 0) & ~head
 
 
 def pad_top(img: Image.Image, pad: int, free_rows: int = 0) -> Image.Image:

@@ -104,6 +104,9 @@ async def try_on(
         category = category or item["category"]
         head_style = item.get("head_style")
         garment_type = item.get("type")
+        if item.get("single"):  # one boot on the museum photo -> a pair
+            from accessories import as_pair, _trim
+            garment = as_pair(_trim(garment), force=True)
     elif garment_image is not None:
         garment = read_image(await garment_image.read())
     else:

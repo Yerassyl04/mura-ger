@@ -44,6 +44,7 @@ STEPS = int(os.getenv("VTON_STEPS", "45"))
 GUIDANCE = float(os.getenv("VTON_GUIDANCE", "2.5"))  # 2.5 keeps print and texture closer than 1.5
 MIN_SHORT, MIN_LONG, MAX_LONG = 1152, 1728, int(os.getenv("VTON_MAX_SIDE", "2400"))
 REFINE_STRENGTH = float(os.getenv("VTON_REFINE_STRENGTH", "0.22"))
+HEM_EXTEND = os.getenv("VTON_HEM_EXTEND", "1") == "1"  # long robes/dresses: paint the hem down to the real length
 # headwear/footwear: "rerender" (realistic, ornament close to the item) or "exact" (museum pixels, seam only)
 ACCESSORY_MODE = os.getenv("VTON_ACCESSORY_MODE", "rerender")
 ACCESSORY_STRENGTH = float(os.getenv("VTON_ACCESSORY_STRENGTH", "0.85"))
@@ -65,7 +66,8 @@ TYPE_WORDS = {
     "takiya": "embroidered takiya skullcap", "saukele": "tall conical saukele bridal headdress with fur trim",
     "borik": "fur-trimmed borik hat", "tymaq": "fur tymaq hat with ear flaps", "qalpaq": "white felt kalpak hat",
     "telpek": "fur hat", "kasaba": "embroidered kasaba headdress", "mandailyq": "embroidered forehead band",
-    "kimeshek": "white kimeshek headscarf with embroidery framing the face", "zhauliq": "shawl draped over the head",
+    "kimeshek": "white kimeshek headscarf with embroidery framing the face",
+    "zhauliq": "patterned shawl draped over the shoulders, soft natural folds, ends crossing on the chest",
     "masi": "soft leather boots",
 }
 
@@ -301,7 +303,91 @@ class Engine:
                                        prompt="photo of the room background behind a person, wall texture, "
                                               "natural light, high quality")
             free_vram()
+        if refine and category == "one-pieces" and HEM_EXTEND and self.refiner():
+            result = self._extend_hem(result, seg, garment, seed)
         return result
+
+    def _extend_hem(self, result, seg, garment, seed):
+        """FASHN draws long robes and dresses only to about the knee. The museum cutout tells how long the
+        item really is (length / shoulder-row width); the person's pose tells where that hem must be.
+        If FASHN stopped short, the missing part is painted below the hem with the item as reference."""
+        a = np.asarray(garment.convert("RGBA").getchannel("A")) > 60
+        ys = np.nonzero(a.any(axis=1))[0]
+        if not len(ys):
+            return result
+        t, b = ys.min(), ys.max()
+        xs = np.nonzero(a[t + int(0.15 * (b - t))])[0]
+        if len(xs) < 2:
+            return result
+        ratio = (b - t + 1) / (np.ptp(xs) + 1)
+        try:
+            kp = self.pose(result)
+        except ValueError:
+            return result
+        sh = [kp[i] for i in (2, 5) if kp[i, 0] >= 0]
+        neck = kp[1] if kp[1, 0] >= 0 else (np.mean(sh, axis=0) if len(sh) == 2 else None)
+        ank = [kp[i, 1] for i in (10, 13) if kp[i, 1] >= 0]
+        if len(sh) < 2 or neck is None or not ank:
+            return result
+        H = result.height
+        # Target hem by the item's own proportion, anchored on the body (shoulder width varies too much
+        # between people): ratio <= 2.0 short (no change), >= 2.6 full length (ankles), knee..ankle between.
+        # The LOWER ankle is used (crossed legs confuse one of them); never over the feet.
+        ankle = max(ank) - 0.02 * H
+        knees = [kp[i, 1] for i in (9, 12) if kp[i, 1] >= 0]
+        knee = max(knees) if knees else (neck[1] + ankle) / 2
+        if ratio <= 2.0:
+            return result
+        f = min(1.0, (ratio - 2.0) / 0.6)
+        target = knee + f * (ankle - knee)
+        seg_r = self.parse(result)
+        cloth = np.isin(seg_r, [3, 4, 5, 10])
+        widths = cloth.sum(axis=1)
+        # the hem is where the cloth is still at least a quarter of its widest row (small stray
+        # "cloth" pixels near the feet do not count)
+        rows = np.nonzero(widths > max(0.02 * result.width, 0.25 * widths.max()))[0]
+        if not len(rows):
+            return result
+        hem = int(rows.max())
+        if target - hem < 0.06 * H:
+            return result  # already long enough (short robes are left alone)
+        band = cloth[max(0, hem - int(0.03 * H)):hem + 1]
+        cx = np.nonzero(band.any(axis=0))[0]
+        x0, x1 = int(cx.min()), int(cx.max())
+        m = np.zeros(seg_r.shape, bool)
+        top, bot = hem - int(0.06 * H), int(target)  # overlap the drawn hem so there is no seam
+        for y in range(top, bot + 1):
+            f = (y - top) / max(1, bot - top)
+            grow = int(0.08 * (x1 - x0) * f)  # a long robe flares a little towards the hem
+            m[y, max(0, x0 - grow):min(result.width, x1 + grow + 1)] = True
+        m &= ~np.isin(seg_r, [13, 1, 2])  # hands, face and hair stay as they are
+        g = garment.convert("RGBA")
+        ref = Image.new("RGB", g.size, "white")
+        ref.paste(g, (0, 0), g)
+        log.info("hem %d -> %d (ratio %.2f)", hem, bot, ratio)
+        out = self._refiner.run(result, Image.fromarray((m * 255).astype(np.uint8)), strength=1.0, control=0.0,
+                                ref=ref, ref_scale=0.8, seed=seed, feather=max(8, int(0.012 * H)),
+                                prompt="the lower part of a long traditional Kazakh robe falling down to the ankles, "
+                                       "the same fabric, colour and ornament, natural folds, realistic photo")
+        free_vram()
+        # Only the painted FABRIC is kept: where the parser sees no cloth inside the mask (SD's soft
+        # background at the sides) the previous pixels come back, so the robe follows its own outline.
+        cloth2 = np.isin(self.parse(out), [3, 4, 5, 10]) & m
+        cloth2 = cv2.morphologyEx(cloth2.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)) > 0
+        o = np.asarray(out).astype(np.float32)
+        lab = cv2.cvtColor(np.asarray(out), cv2.COLOR_RGB2LAB).astype(np.float32)
+        # colour match: the new fabric gets the mean/spread (LAB) of the fabric just above the old hem
+        ref_rows = np.zeros(m.shape, bool)
+        ref_rows[max(0, hem - int(0.16 * H)):max(0, hem - int(0.07 * H))] = True
+        src, new = cloth & ref_rows, cloth2 & ~cloth
+        if src.sum() > 500 and new.sum() > 500:
+            mu_s, sd_s = lab[src].mean(0), lab[src].std(0) + 1e-3
+            mu_n, sd_n = lab[new].mean(0), lab[new].std(0) + 1e-3
+            fixed = np.clip((lab - mu_n) / sd_n * sd_s + mu_s, 0, 255).astype(np.uint8)
+            o = cv2.cvtColor(fixed, cv2.COLOR_LAB2RGB).astype(np.float32)
+        a = cv2.GaussianBlur(cloth2.astype(np.float32), (0, 0), 2.5)[..., None]
+        prev = np.asarray(result).astype(np.float32)
+        return Image.fromarray(np.clip(o * a + prev * (1 - a), 0, 255).astype(np.uint8))
 
     def _accessory(self, base, seg, item, kind, style, refine, seed, garment_type=None):
         kp = self.pose(base)
@@ -315,6 +401,13 @@ class Engine:
             base = accessories.pad_top(base, pl.pad_top, free)
             # 255 = "added area": not background, so step 4 keeps the redrawn strip, not the mirror
             seg = np.vstack([np.full((pl.pad_top, seg.shape[1]), 255, np.uint8), seg])
+        if garment_type == "zhauliq":
+            # a shawl is photographed flat (a rectangle): only the part over head and shoulders is kept,
+            # the rest of the rectangle would hang in the air
+            drape = accessories.drape_mask(kp, seg, pl.pad_top)
+            alpha = np.asarray(pl.layer.getchannel("A")) * drape
+            pl.layer.putalpha(Image.fromarray(alpha.astype(np.uint8)))
+            pl.mask = Image.fromarray((drape * 255).astype(np.uint8))
         comp = base.convert("RGBA")
         comp.alpha_composite(pl.layer)
         comp = comp.convert("RGB")
@@ -352,10 +445,16 @@ class Engine:
             g = item.convert("RGBA")
             ref = Image.new("RGB", g.size, "white")
             ref.paste(g, (0, 0), g)
-            strength = min(ACCESSORY_STRENGTH, 0.7) if garment_type == "saukele" else ACCESSORY_STRENGTH  # keep the tall cone
+            strength, control = ACCESSORY_STRENGTH, ACCESSORY_CONTROL
+            if garment_type == "saukele":
+                strength = min(strength, 0.7)  # keep the tall cone
+            elif garment_type == "zhauliq":
+                # a shawl is photographed flat (a rectangle): it has to be re-draped over head and shoulders,
+                # so the placed rectangle barely constrains the result; its pattern comes from the reference
+                strength, control = 0.95, 0.1
             comp = self._refiner.run(
                 comp, Image.fromarray((m * 255).astype(np.uint8)), strength=strength,
-                control=ACCESSORY_CONTROL, ref=ref, ref_scale=ACCESSORY_REF, seed=seed, prompt=accessory_prompt(kind, pl.style, garment_type))
+                control=control, ref=ref, ref_scale=ACCESSORY_REF, seed=seed, prompt=accessory_prompt(kind, pl.style, garment_type))
             free_vram()
             item_mask = m
         elif refine and self.refiner():
