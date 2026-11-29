@@ -173,12 +173,12 @@ Measured on an RTX 4060 Laptop (8 GB): clothing 110–230 s per try-on (45 steps
 almost the same quality), headwear/footwear 20–45 s; peak VRAM 3.6 GB; output 1152×2045 for a 1014×1800 photo.
 
 Known limits:
-- FASHN shortens long robes and dresses (көйлек, шапан) to about knee length; very wide old clothes can leave a pale
-  "ghost" of the old sleeve that the refiner only partly repaints.
+- FASHN shortens long robes and dresses (көйлек, шапан) to about knee length.
 - Headwear and footwear are redrawn on the person (realistic), so the ornament is close to the museum item but not
   pixel-exact; `VTON_ACCESSORY_MODE=exact` keeps the museum pixels (seam only). A profile view or a covered face/feet is
   refused ("face not found" / "feet not found"). Fragments (only the embroidered part of a кимешек) look like a frame.
-- Tops are generated with the old garment masked out (no sleeve "ghosts"); dresses/trousers keep the body silhouette
+- Where the old clothes were wider than the new ones, the uncovered wall is repainted after the original background is
+  put back (no pale "ghost" of the old sleeve). Tops are generated with the old garment masked out; dresses/trousers keep the body silhouette
   (`VTON_SEG_FREE=0/1` forces one mode). Settings: `VTON_STEPS`, `VTON_ACCESSORY_STRENGTH` (0.85),
   `VTON_ACCESSORY_CONTROL` (0.25), `VTON_ACCESSORY_REF` (0.8).
 - Teaching FASHN new categories needs real paired photos (see `vton_engine/train_lora.py`).

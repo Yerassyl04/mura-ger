@@ -281,24 +281,27 @@ class Engine:
         x0, y0, x1, y1 = box
         garment_mask[y0:y1, x0:x1] = np.isin(seg_gen[y0:y1, x0:x1], GARMENT_IDS)
         if refine and garment_mask.any() and self.refiner():
-            # "ghosts": the old garment was there, the new one is not (e.g. a sweater sleeve under a
-            # sleeveless камзол) and FASHN left a vague patch -> redrawn more strongly
-            ghost = np.zeros(seg.shape, bool)
-            # old garment, arm or torso in the original, background in the result
-            ghost[y0:y1, x0:x1] = np.isin(seg[y0:y1, x0:x1], GARMENT_IDS + [12, 16]) & (seg_gen[y0:y1, x0:x1] == 0)
-            ghost = cv2.morphologyEx(ghost.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
-            if ghost.sum() > 0.0002 * ghost.size:  # even a small leftover sleeve is visible
-                gm = Image.fromarray((ghost * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(15))
-                full = self._refiner.run(full, gm, strength=1.0, control=0.0, seed=seed,
-                                         prompt="photo of the room background behind a person, wall texture, "
-                                                "natural light, high quality")
             m = Image.fromarray((garment_mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
             full = self._refiner.run(full, m, strength=REFINE_STRENGTH, seed=seed)
             free_vram()
         # step 4: outside the crop everything is the original photo
         outside = np.ones(seg.shape, bool)
         outside[y0:y1, x0:x1] = False
-        return self._protect(base, full, seg, seg_gen, keep_extra=outside)
+        result = self._protect(base, full, seg, seg_gen, keep_extra=outside)
+        # "Ghosts": where the old garment was (e.g. a T-shirt sleeve beside a sleeveless камзол) the
+        # result is background, but that background is FASHN's soft redraw next to the sharp original
+        # wall that step 4 put back -> a visible pale patch. It is repainted AFTER step 4, from the sharp
+        # surroundings (found by saving the intermediate images, 2026-11-29).
+        ghost = np.zeros(seg.shape, bool)
+        ghost[y0:y1, x0:x1] = np.isin(seg[y0:y1, x0:x1], GARMENT_IDS + [12, 16]) & (seg_gen[y0:y1, x0:x1] == 0)
+        ghost = cv2.morphologyEx(ghost.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+        if refine and ghost.sum() > 0.0002 * ghost.size and self.refiner():
+            gm = Image.fromarray((ghost * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(15))
+            result = self._refiner.run(result, gm, strength=1.0, control=0.3, seed=seed,
+                                       prompt="photo of the room background behind a person, wall texture, "
+                                              "natural light, high quality")
+            free_vram()
+        return result
 
     def _accessory(self, base, seg, item, kind, style, refine, seed, garment_type=None):
         kp = self.pose(base)
