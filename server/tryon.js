@@ -43,8 +43,14 @@ let categories = null;
 
 function loadCategories() {
   if (!categories) {
-    try { categories = JSON.parse(fs.readFileSync(CATEGORIES_FILE, "utf8")).items || {}; }
-    catch { categories = {}; }
+    let all = {};
+    try { all = JSON.parse(fs.readFileSync(CATEGORIES_FILE, "utf8")).items || {}; }
+    catch { all = {}; }
+    // ИИ-киіну тек үздік экспонаттарға (prepare_dataset.py, AI_MIN_SCORE); MURA_VTON_ALL=1 — барлығына
+    categories = {};
+    for (const [id, it] of Object.entries(all)) {
+      if (process.env.MURA_VTON_ALL === "1" || it.best !== false) categories[id] = it;
+    }
   }
   return categories;
 }

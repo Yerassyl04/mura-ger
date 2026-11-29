@@ -69,6 +69,14 @@ EXCLUDE = {
 }
 
 
+# AI try-on is offered only for the exhibits that came out closest to the museum item.
+# quality.json holds the scores of a test run on reference photos (vton_engine/score_tryon.py);
+# an exhibit is "best" when its score reaches AI_MIN_SCORE. The website catalogue is not changed:
+# the other exhibits keep the ordinary photo try-on, and MURA_VTON_ALL=1 offers AI for all of them.
+QUALITY = HERE / "quality.json"
+AI_MIN_SCORE = 70.0
+
+
 def category_of(type_id: str, cat: str) -> str | None:
     return BY_TYPE.get(type_id) or BY_CATEGORY.get(cat)
 
@@ -90,6 +98,7 @@ def main() -> None:
         subprocess.run(cmd, check=True)
 
     catalog = json.loads(CATALOG.read_text("utf-8"))
+    quality = json.loads(QUALITY.read_text("utf-8")) if QUALITY.exists() else {}
     items = {}
     counts: dict[str, int] = {}
     for t in catalog["types"]:
@@ -114,10 +123,14 @@ def main() -> None:
                 "head_style": HEAD_STYLE.get(t["id"], "crown") if cat == "headwear" else None,
                 "single": str(e["id"]) in SINGLE_BOOT,
                 "photos": photos,
+                "score": quality.get(str(e["id"]), {}).get("score"),
+                # without quality.json (no test run yet) every exhibit is offered
+                "best": not quality or (quality.get(str(e["id"]), {}).get("score") or 0) >= AI_MIN_SCORE,
             }
             counts[cat] = counts.get(cat, 0) + 1
     OUT.write_text(json.dumps({"items": items}, ensure_ascii=False, indent=1), "utf-8")
-    print("categories.json:", counts, "total", len(items))
+    print("categories.json:", counts, "total", len(items),
+          "best (AI try-on):", sum(it["best"] for it in items.values()))
 
 
 if __name__ == "__main__":

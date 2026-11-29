@@ -47,8 +47,13 @@ stats = {"jobs": 0, "last_seconds": None}
 
 
 def load_categories() -> dict:
+    """Exhibits offered for AI try-on: only the "best" ones (see prepare_dataset.py, AI_MIN_SCORE),
+    or all of them with VTON_ALL=1. Items from an older categories.json without the flag count as best."""
     f = HERE / "categories.json"
-    return json.loads(f.read_text("utf-8"))["items"] if f.exists() else {}
+    items = json.loads(f.read_text("utf-8"))["items"] if f.exists() else {}
+    if os.getenv("VTON_ALL") == "1":
+        return items
+    return {k: v for k, v in items.items() if v.get("best", True)}
 
 
 CATS = load_categories()
@@ -78,6 +83,7 @@ def health():
         "vram_free_gb": round(free / 2**30, 2),
         "vram_total_gb": round(total / 2**30, 2),
         "refiner": engine.refiner_available(),
+        "exhibits": len(CATS),
         **stats,
     }
 
