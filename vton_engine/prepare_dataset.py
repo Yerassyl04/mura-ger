@@ -86,6 +86,15 @@ AI_REJECT = {
     "15032": "only a shirt fragment survived: the result is a crop top",
     "14444": "fur fragment on the collar turns into a stray patch",
 }
+# The showcase: AI try-on is offered only for these 13 (the highest-scoring of each kind, checked by eye;
+# шапан, көйлек, камзол and one сәукеле, no footwear). When this set is not empty it replaces the score
+# threshold above; empty = threshold only.
+AI_PICK = {
+    "130832", "131918", "94710", "99030", "130820", "124437",  # шапан (6)
+    "130850", "130538", "133562",                              # көйлек (3)
+    "140952", "106656", "110424",                              # камзол (3)
+    "108169",                                                  # сәукеле (1)
+}
 
 
 def category_of(type_id: str, cat: str) -> str | None:
@@ -136,8 +145,9 @@ def main() -> None:
                 "photos": photos,
                 "score": quality.get(str(e["id"]), {}).get("score"),
                 # without quality.json (no test run yet) every exhibit is offered
-                "best": not quality or ((quality.get(str(e["id"]), {}).get("score") or 0) >= AI_MIN_SCORE[cat]
-                                        and str(e["id"]) not in AI_REJECT),
+                "best": (str(e["id"]) in AI_PICK) if AI_PICK else
+                        (not quality or ((quality.get(str(e["id"]), {}).get("score") or 0) >= AI_MIN_SCORE[cat]
+                                         and str(e["id"]) not in AI_REJECT)),
             }
             counts[cat] = counts.get(cat, 0) + 1
     OUT.write_text(json.dumps({"items": items}, ensure_ascii=False, indent=1), "utf-8")

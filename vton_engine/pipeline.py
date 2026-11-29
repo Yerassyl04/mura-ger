@@ -304,6 +304,12 @@ class Engine:
                     (np.isin(seg, [5, 6]) & np.isin(seg_gen, [14]))
             under = cv2.morphologyEx(under.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0
             keep = keep | under
+        if category == "one-pieces":
+            # Any long item (көйлек too) drawn shorter than the person's own trousers: the trousers stay
+            # below its hem instead of bare shins with scraps of denim at the ankles.
+            legs = np.isin(seg, [5, 6]) & np.isin(seg_gen, [14])
+            keep = keep | (cv2.morphologyEx(legs.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0)
+        keep = keep | self._detached_below(seg_gen, box)
         result = self._protect(base, full, seg, seg_gen, keep_extra=keep)
         # "Ghosts": where the old garment was (e.g. a T-shirt sleeve beside a sleeveless камзол) the
         # result is background, but that background is FASHN's soft redraw next to the sharp original
@@ -321,6 +327,32 @@ class Engine:
         if refine and category == "one-pieces" and HEM_EXTEND and self.refiner():
             result = self._extend_hem(result, seg, garment, seed)
         return result
+
+    @staticmethod
+    def _detached_below(seg_gen, box) -> np.ndarray:
+        """FASHN draws a long dress only to about the knee and sometimes paints the rest of its fabric on the
+        shins as a separate piece (pink "socks" under a pink көйлек). Clothing pieces that are not joined to
+        the main garment and start below its hem are put back to the original photo (legs / own trousers)."""
+        x0, y0, x1, y1 = box
+        cloth = np.isin(seg_gen[y0:y1, x0:x1], [3, 4, 5, 6, 7, 10]).astype(np.uint8)
+        out = np.zeros(seg_gen.shape, bool)
+        if not cloth.any():
+            return out
+        k = max(3, round(0.004 * max(cloth.shape)))
+        cloth = cv2.morphologyEx(cloth, cv2.MORPH_OPEN, np.ones((k, k), np.uint8))  # break thin bridges
+        n, lab, st, _ = cv2.connectedComponentsWithStats(cloth, connectivity=8)
+        if n <= 2:
+            return out
+        main = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
+        hem = st[main, cv2.CC_STAT_TOP] + st[main, cv2.CC_STAT_HEIGHT]
+        margin = 0.01 * cloth.shape[0]
+        for i in range(1, n):
+            if i != main and st[i, cv2.CC_STAT_TOP] > hem - margin:
+                out[y0:y1, x0:x1] |= lab == i
+        if out.any():
+            out = cv2.dilate(out.astype(np.uint8), np.ones((2 * k + 1, 2 * k + 1), np.uint8)) > 0
+            log.info("detached garment pieces below the hem put back to the original: %d px", int(out.sum()))
+        return out
 
     def _extend_hem(self, result, seg, garment, seed):
         """FASHN draws long robes and dresses only to about the knee. The museum cutout tells how long the
