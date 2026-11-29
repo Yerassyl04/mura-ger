@@ -267,7 +267,9 @@ class Engine:
         else:
             pl = accessories.place_footwear(base, kp, item, seg)
         if pl.pad_top:
-            base = accessories.pad_top(base, pl.pad_top)
+            person_rows = np.nonzero((seg > 0).any(axis=1))[0]
+            free = int(person_rows.min()) - 8 if len(person_rows) else 0  # wall above the head
+            base = accessories.pad_top(base, pl.pad_top, free)
             # 255 = "added area": not background, so step 4 keeps the redrawn strip, not the mirror
             seg = np.vstack([np.full((pl.pad_top, seg.shape[1]), 255, np.uint8), seg])
         comp = base.convert("RGBA")

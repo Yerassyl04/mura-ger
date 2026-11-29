@@ -65,6 +65,15 @@ def _paste_rotated(size, item: Image.Image, ref_xy, target_xy, width: float, ang
     return layer
 
 
+def brim_row(item: Image.Image) -> float:
+    """Lower edge of a hat as a fraction of its height: the last row that is still at least 45% as
+    wide as the widest row (a mannequin stand or a hanging tassel below it is ignored)."""
+    a = np.asarray(item.getchannel("A")) > 60
+    widths = np.array([np.ptp(np.nonzero(r)[0]) + 1 if r.any() else 0 for r in a])
+    rows = np.nonzero(widths >= 0.45 * widths.max())[0]
+    return float(rows.max() + 1) / a.shape[0] if len(rows) else 0.96
+
+
 def head_geometry(kp: np.ndarray, seg: np.ndarray):
     """Head width, tilt, eye centre, forehead (brim line) and top of the head in photo pixels."""
     le, re_ = _pt(kp, 15), _pt(kp, 14)
@@ -103,8 +112,8 @@ def place_headwear(photo: Image.Image, kp: np.ndarray, seg: np.ndarray, item: Im
         width, ref = g["width"] * 1.1, (0.5, 0.5)
         target = brow + up * (0.4 * fh)
     else:                  # crown: тақия, бөрік, сәукеле ... the lower edge just above the eyebrows
-        width, ref = g["width"] * 1.12, (0.5, 0.96)
-        target = brow + up * (0.3 * fh)
+        width, ref = g["width"] * 1.18, (0.5, brim_row(item))
+        target = brow + up * (0.18 * fh)
     height = width * item.height / item.width
     # Auto-padding: a tall сәукеле must not be cut at the top of the photo
     top_needed = target[1] - ref[1] * height
@@ -145,12 +154,22 @@ def place_footwear(photo: Image.Image, kp: np.ndarray, item: Image.Image, seg: n
     return Placement(layer, mask, 0, "feet")
 
 
-def pad_top(img: Image.Image, pad: int) -> Image.Image:
-    """Extend the photo upwards with the colours of its top edge (blurred, with a little texture
-    from the wall right below); nothing of the person is copied. The refiner then redraws it."""
+def pad_top(img: Image.Image, pad: int, free_rows: int = 0) -> Image.Image:
+    """Extend the photo upwards. If there is a strip of wall above the person (`free_rows` rows),
+    it is repeated (mirrored every other time, so the seams match) — the real wallpaper pattern
+    continues. Otherwise the colours of the top edge are stretched. The refiner then blends it."""
     if pad <= 0:
         return img
     a = np.asarray(img.convert("RGB")).astype(np.float32)
+    band = int(min(free_rows, a.shape[0] // 3))
+    if band >= 24:
+        tile = a[:band]
+        reps, flip, rows = [], True, 0
+        while rows < pad:
+            reps.append(tile[::-1] if flip else tile)
+            flip, rows = not flip, rows + band
+        strip = np.vstack(reps[::-1])[-pad:]  # the copy nearest to the photo is the mirrored one
+        return Image.fromarray(np.vstack([strip, a]).astype(np.uint8))
     edge = cv2.GaussianBlur(a[:8].mean(axis=0, keepdims=True), (0, 0), sigmaX=12)   # 1 x W x 3
     strip = np.repeat(edge, pad, axis=0)
     # a faint copy of the wall texture of the top rows (high-pass), so the strip is not flat
