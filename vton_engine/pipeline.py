@@ -44,6 +44,31 @@ STEPS = int(os.getenv("VTON_STEPS", "45"))
 GUIDANCE = float(os.getenv("VTON_GUIDANCE", "2.5"))  # 2.5 keeps print and texture closer than 1.5
 MIN_SHORT, MIN_LONG, MAX_LONG = 1152, 1728, int(os.getenv("VTON_MAX_SIDE", "2400"))
 REFINE_STRENGTH = float(os.getenv("VTON_REFINE_STRENGTH", "0.22"))
+# headwear/footwear: "rerender" (realistic, ornament close to the item) or "exact" (museum pixels, seam only)
+ACCESSORY_MODE = os.getenv("VTON_ACCESSORY_MODE", "rerender")
+ACCESSORY_STRENGTH = float(os.getenv("VTON_ACCESSORY_STRENGTH", "0.85"))
+ACCESSORY_CONTROL = float(os.getenv("VTON_ACCESSORY_CONTROL", "0.25"))   # Tile ControlNet: lower = freer redraw
+ACCESSORY_REF = float(os.getenv("VTON_ACCESSORY_REF", "0.8"))            # IP-Adapter: how close to the item
+
+TYPE_WORDS = {
+    "takiya": "embroidered takiya skullcap", "saukele": "tall conical saukele bridal headdress with fur trim",
+    "borik": "fur-trimmed borik hat", "tymaq": "fur tymaq hat with ear flaps", "qalpaq": "white felt kalpak hat",
+    "telpek": "fur hat", "kasaba": "embroidered kasaba headdress", "mandailyq": "embroidered forehead band",
+    "kimeshek": "white kimeshek headscarf with embroidery framing the face", "zhauliq": "shawl draped over the head",
+    "masi": "soft leather boots",
+}
+
+
+def accessory_prompt(kind: str, style: str | None, type_id: str | None) -> str:
+    what = TYPE_WORDS.get(type_id or "", "traditional Kazakh hat" if kind == "headwear" else "traditional Kazakh boots")
+    if kind == "footwear":
+        return (f"full body photo of a person standing, wearing traditional Kazakh {what} on both feet, boots fit the "
+                f"legs, feet on the floor, realistic contact shadows, natural light, sharp, detailed leather texture")
+    if style == "hood":
+        return (f"photo of a person wearing a traditional Kazakh {what}, cloth wraps the head and falls on the "
+                f"shoulders, realistic folds, natural light, detailed embroidery")
+    return (f"photo of a person wearing a traditional Kazakh {what} on the head, the hat sits firmly on the head "
+            f"with the right perspective, soft shadow on the forehead, natural light, sharp, detailed embroidery")
 
 # fashn-human-parser labels
 LABELS = {"background": 0, "face": 1, "hair": 2, "top": 3, "dress": 4, "skirt": 5, "pants": 6, "belt": 7,
@@ -198,7 +223,7 @@ class Engine:
 
     # ------------------------------------------------------------------ main
     def run(self, person: Image.Image, garment: Image.Image, category: str, head_style: str | None = None,
-            refine: bool = True, seed: int = 42) -> Image.Image:
+            refine: bool = True, seed: int = 42, garment_type: str | None = None) -> Image.Image:
         t0 = time.time()
         base = self._prepare(person)
         seg = self.parse(base)
@@ -206,9 +231,9 @@ class Engine:
         if category in FASHN_CATEGORIES:
             out = self._clothing(base, seg, garment, category, refine, seed)
         elif category == "headwear":
-            out = self._accessory(base, seg, garment, "headwear", head_style or "crown", refine, seed)
+            out = self._accessory(base, seg, garment, "headwear", head_style or "crown", refine, seed, garment_type)
         elif category == "footwear":
-            out = self._accessory(base, seg, garment, "footwear", None, refine, seed)
+            out = self._accessory(base, seg, garment, "footwear", None, refine, seed, garment_type)
         else:
             raise ValueError(f"unknown category {category}")
         log.info("done %sx%s in %.1fs", *out.size, time.time() - t0)
@@ -263,7 +288,7 @@ class Engine:
         outside[y0:y1, x0:x1] = False
         return self._protect(base, full, seg, seg_gen, keep_extra=outside)
 
-    def _accessory(self, base, seg, item, kind, style, refine, seed):
+    def _accessory(self, base, seg, item, kind, style, refine, seed, garment_type=None):
         kp = self.pose(base)
         if kind == "headwear":
             pl = accessories.place_headwear(base, kp, seg, item, style)
@@ -290,7 +315,35 @@ class Engine:
                 comp = Image.fromarray(c)
                 seg = seg.copy()
                 seg[leftover] = 255  # "edited area": step 4 must not bring the original toes back
-        if refine and self.refiner():
+        if refine and ACCESSORY_MODE == "rerender" and self.refiner():
+            # The placed museum photo only sets size and position. The whole item area (+ margin) is
+            # redrawn by SD 1.5 so it gets the photo's perspective, volume, light and contact shadows;
+            # the museum item is the image prompt (IP-Adapter), so colours and ornament stay its own.
+            grow = max(4, int(0.012 * max(base.size)))
+            k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+            m = cv2.dilate(item_mask.astype(np.uint8), k, iterations=grow) > 0
+            if leftover is not None:
+                m |= leftover
+            if pl.pad_top:
+                # the added strip above the photo: its own gentle pass WITHOUT the item reference
+                # (with it, IP-Adapter paints the whole strip with ornament)
+                strip = np.zeros(m.shape, bool)
+                strip[: pl.pad_top + 8] = True
+                strip &= ~m
+                comp = self._refiner.run(comp, Image.fromarray((strip * 255).astype(np.uint8)), strength=0.5,
+                                         seed=seed, prompt="plain wall behind a person, photo, natural light")
+            if pl.style == "hood":
+                m &= ~np.isin(seg, [1, 11])  # the face inside a kimeshek stays the user's own
+            g = item.convert("RGBA")
+            ref = Image.new("RGB", g.size, "white")
+            ref.paste(g, (0, 0), g)
+            strength = min(ACCESSORY_STRENGTH, 0.7) if garment_type == "saukele" else ACCESSORY_STRENGTH  # keep the tall cone
+            comp = self._refiner.run(
+                comp, Image.fromarray((m * 255).astype(np.uint8)), strength=strength,
+                control=ACCESSORY_CONTROL, ref=ref, ref_scale=ACCESSORY_REF, seed=seed, prompt=accessory_prompt(kind, pl.style, garment_type))
+            free_vram()
+            item_mask = m
+        elif refine and self.refiner():
             from refiner import band
 
             seam = band(pl.mask, inner=3, outer=max(6, int(0.012 * max(base.size))))

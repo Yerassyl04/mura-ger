@@ -93,7 +93,7 @@ async def try_on(
     seed: int = Form(42),
 ):
     person = read_image(await person_image.read())
-    head_style = None
+    head_style = garment_type = None
     if exhibit_id:
         item = CATS.get(str(exhibit_id))
         if not item:
@@ -103,6 +103,7 @@ async def try_on(
         garment = Image.open(ROOT / "catalog" / "cutouts" / f"{key}.webp")
         category = category or item["category"]
         head_style = item.get("head_style")
+        garment_type = item.get("type")
     elif garment_image is not None:
         garment = read_image(await garment_image.read())
     else:
@@ -114,7 +115,8 @@ async def try_on(
         t0 = time.time()
         try:
             result = await run_in_threadpool(
-                engine.run, person, garment, category, head_style=head_style, refine=refine, seed=seed)
+                engine.run, person, garment, category, head_style=head_style, refine=refine, seed=seed,
+                garment_type=garment_type)
         except Exception as exc:
             raise HTTPException(500, f"{type(exc).__name__}: {str(exc)[:400]}") from exc
         stats["jobs"] += 1
