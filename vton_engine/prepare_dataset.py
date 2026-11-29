@@ -51,6 +51,15 @@ BY_CATEGORY = {"bas": "headwear", "ayaq": "footwear"}
 #   band  — across the forehead (маңдайлық)
 HEAD_STYLE = {"kimeshek": "hood", "zhauliq": "hood", "mandailyq": "band"}
 
+# Museum photos that cannot be tried on, whatever the background removal does
+# (checked by eye on the contact sheets of all 190 cutouts, 2026-11-29)
+EXCLUDE = {
+    "6074": "photo of a mannequin's legs in trousers",
+    "6080": "the cutout contains a mannequin's/person's face",
+    "6140": "a whole dressed mannequin, the item is tiny",
+    "48663": "a narrow strip (fragment), not a wearable shape",
+}
+
 
 def category_of(type_id: str, cat: str) -> str | None:
     return BY_TYPE.get(type_id) or BY_CATEGORY.get(cat)
@@ -78,7 +87,7 @@ def main() -> None:
     for t in catalog["types"]:
         for e in t["exhibits"]:
             cat = category_of(t["id"], t.get("category", ""))
-            if not cat:
+            if not cat or str(e["id"]) in EXCLUDE:
                 continue
             photos = []
             for p in e.get("photos", []):
