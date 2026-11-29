@@ -244,11 +244,14 @@ class Engine:
             # "ghosts": the old garment was there, the new one is not (e.g. a sweater sleeve under a
             # sleeveless камзол) and FASHN left a vague patch -> redrawn more strongly
             ghost = np.zeros(seg.shape, bool)
-            ghost[y0:y1, x0:x1] = np.isin(seg[y0:y1, x0:x1], GARMENT_IDS) & (seg_gen[y0:y1, x0:x1] == 0)
-            ghost = cv2.morphologyEx(ghost.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0
-            if ghost.sum() > 0.002 * ghost.size:
-                gm = Image.fromarray((ghost * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))
-                full = self._refiner.run(full, gm, strength=0.55, seed=seed)
+            # old garment, arm or torso in the original, background in the result
+            ghost[y0:y1, x0:x1] = np.isin(seg[y0:y1, x0:x1], GARMENT_IDS + [12, 16]) & (seg_gen[y0:y1, x0:x1] == 0)
+            ghost = cv2.morphologyEx(ghost.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+            if ghost.sum() > 0.0002 * ghost.size:  # even a small leftover sleeve is visible
+                gm = Image.fromarray((ghost * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(15))
+                full = self._refiner.run(full, gm, strength=1.0, control=0.0, seed=seed,
+                                         prompt="photo of the room background behind a person, wall texture, "
+                                                "natural light, high quality")
             m = Image.fromarray((garment_mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
             full = self._refiner.run(full, m, strength=REFINE_STRENGTH, seed=seed)
             free_vram()

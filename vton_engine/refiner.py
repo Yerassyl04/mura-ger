@@ -42,12 +42,12 @@ class Refiner:
             safety_checker=None, requires_safety_checker=False,
         )
         self.pipe.enable_model_cpu_offload()
-        self.pipe.enable_vae_tiling()
+        self.pipe.vae.enable_tiling()  # (pipe.enable_vae_tiling was removed in newer diffusers)
         self.pipe.set_progress_bar_config(disable=True)
 
     @torch.inference_mode()
     def run(self, image: Image.Image, mask: Image.Image, strength: float, steps: int = 30,
-            seed: int = 42, max_side: int = 1024) -> Image.Image:
+            seed: int = 42, max_side: int = 1024, control: float = 1.0, prompt: str = PROMPT) -> Image.Image:
         """Masked img2img inside the bounding box of `mask`; returns the full image."""
         box = mask.point(lambda v: 255 if v > 8 else 0).getbbox()
         if not box:
@@ -66,9 +66,9 @@ class Refiner:
         m = mcrop.resize((tw, th), Image.LANCZOS)
         g = torch.Generator("cpu").manual_seed(seed)
         out = self.pipe(
-            prompt=PROMPT, negative_prompt=NEGATIVE, image=src, mask_image=m, control_image=src,
+            prompt=prompt, negative_prompt=NEGATIVE, image=src, mask_image=m, control_image=src,
             strength=strength, num_inference_steps=steps, guidance_scale=5.0,
-            controlnet_conditioning_scale=1.0, generator=g, width=tw, height=th,
+            controlnet_conditioning_scale=control, generator=g, width=tw, height=th,
         ).images[0]
         out = out.resize((cw, ch), Image.LANCZOS)
         # Only the masked part changes (soft edge), everything else keeps the input pixels
