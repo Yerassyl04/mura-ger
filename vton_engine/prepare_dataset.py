@@ -71,10 +71,21 @@ EXCLUDE = {
 
 # AI try-on is offered only for the exhibits that came out closest to the museum item.
 # quality.json holds the scores of a test run on reference photos (vton_engine/score_tryon.py);
-# an exhibit is "best" when its score reaches AI_MIN_SCORE. The website catalogue is not changed:
-# the other exhibits keep the ordinary photo try-on, and MURA_VTON_ALL=1 offers AI for all of them.
+# an exhibit is "best" when its score reaches AI_MIN_SCORE for its category (thresholds chosen by
+# looking at the ranked results: above them the try-on clearly shows the museum item, below them
+# mostly fragments, mannequins or a changed cut) and it is not in AI_REJECT.
+# The website catalogue is not changed: the other exhibits keep the ordinary photo try-on,
+# and MURA_VTON_ALL=1 offers AI for all of them.
 QUALITY = HERE / "quality.json"
-AI_MIN_SCORE = 70.0
+# headwear/footwear keep more of their own pixels, so their scores run higher than garments'
+AI_MIN_SCORE = {"headwear": 65.0, "footwear": 65.0, "tops": 55.0, "bottoms": 55.0, "one-pieces": 55.0}
+# scored high enough, but wrong by eye (checked on the test sheets, 2026-11-29)
+AI_REJECT = {
+    "130844": "кимешек photographed on a mannequin head with flowers: the flowers are tried on too",
+    "131150": "same mannequin head with flowers",
+    "15032": "only a shirt fragment survived: the result is a crop top",
+    "14444": "fur fragment on the collar turns into a stray patch",
+}
 
 
 def category_of(type_id: str, cat: str) -> str | None:
@@ -125,7 +136,8 @@ def main() -> None:
                 "photos": photos,
                 "score": quality.get(str(e["id"]), {}).get("score"),
                 # without quality.json (no test run yet) every exhibit is offered
-                "best": not quality or (quality.get(str(e["id"]), {}).get("score") or 0) >= AI_MIN_SCORE,
+                "best": not quality or ((quality.get(str(e["id"]), {}).get("score") or 0) >= AI_MIN_SCORE[cat]
+                                        and str(e["id"]) not in AI_REJECT),
             }
             counts[cat] = counts.get(cat, 0) + 1
     OUT.write_text(json.dumps({"items": items}, ensure_ascii=False, indent=1), "utf-8")

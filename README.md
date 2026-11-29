@@ -173,7 +173,16 @@ Engine API: `POST /api/vton/try-on` (multipart `person_image` + `exhibit_id` or 
 Measured on an RTX 4060 Laptop (8 GB): clothing 110–230 s per try-on (45 steps; `VTON_STEPS=20` is about twice as fast with
 almost the same quality), headwear/footwear 20–45 s; peak VRAM 3.6 GB; output 1152×2045 for a 1014×1800 photo.
 
+Which exhibits get the AI button: all 169 were tried on test photos and rated by `vton_engine/score_tryon.py`
+(colour histogram + DINOv2 similarity of the new item vs the museum cutout, 0–100; our own measure, not a
+benchmark). `vton_engine/quality.json` keeps the scores; `prepare_dataset.py` marks an exhibit `best` when it reaches
+65 (headwear, footwear) or 55 (clothing) and was not rejected by eye (`AI_REJECT`). 72 exhibits pass (scores 55–83);
+the others keep the ordinary photo try-on and stay in the catalogue. `MURA_VTON_ALL=1` (site) and `VTON_ALL=1`
+(engine) offer AI for all of them.
+
 Known limits:
+- Outerwear (камзол, шапан, ...) is worn over the person's own clothes: their shirt and trousers are put back where
+  the result would show bare skin.
 - FASHN shortens long robes and dresses (көйлек, шапан) to about knee length.
 - Headwear and footwear are redrawn on the person (realistic), so the ornament is close to the museum item but not
   pixel-exact; `VTON_ACCESSORY_MODE=exact` keeps the museum pixels (seam only). A profile view or a covered face/feet is

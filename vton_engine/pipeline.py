@@ -298,7 +298,10 @@ class Engine:
             # Worn OVER the person's own clothes: FASHN replaces the old top, so where the original had
             # clothing and the result shows bare skin (chest in the opening of a камзол, arms beside a
             # sleeveless one) the person's own T-shirt / shirt / dress is put back under the new garment.
-            under = np.isin(seg, [3, 4, 5, 10]) & np.isin(seg_gen, [12, 16])
+            # The same for the legs: a long шапан is generated as a one-piece, which takes the trousers off
+            # (bare legs under the hem) -> the person's own trousers / skirt are put back below it.
+            under = (np.isin(seg, [3, 4, 5, 10]) & np.isin(seg_gen, [12, 16])) | \
+                    (np.isin(seg, [5, 6]) & np.isin(seg_gen, [14]))
             under = cv2.morphologyEx(under.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0
             keep = keep | under
         result = self._protect(base, full, seg, seg_gen, keep_extra=keep)
