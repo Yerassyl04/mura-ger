@@ -72,6 +72,9 @@ def _feather(mask: np.ndarray, radius: float) -> np.ndarray:
 class Engine:
     def __init__(self):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        if self.device == "cpu":
+            log.warning("NO CUDA GPU: PyTorch is a CPU build or the driver is missing; a try-on will take "
+                        "tens of minutes. Run vton_engine\\setup.bat again (it installs the CUDA build).")
         self._fashn = None
         self._upscaler = None
         self._refiner = None

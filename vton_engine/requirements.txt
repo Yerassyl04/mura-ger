@@ -1,4 +1,6 @@
 # MURA vton_engine (Python 3.10–3.12, NVIDIA GPU with CUDA 12)
+# Install PyTorch FIRST from the CUDA index (setup.bat does it), otherwise pip may take a CPU-only build:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
 --extra-index-url https://download.pytorch.org/whl/cu126
 torch>=2.4
 torchvision>=0.19
