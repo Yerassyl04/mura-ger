@@ -146,8 +146,8 @@ no paid API, no external service. The result is 1728–2400 px on the long side.
 | Category | Exhibits | How |
 |---|---|---|
 | `tops`, `one-pieces`, `bottoms` | камзол, шапан, көйлек, шалбар, белдемше … | FASHN VTON 1.5 (Apache-2.0) generates the garment on the person |
-| `headwear` | сәукеле, тақия, бөрік, кимешек, жаулық, маңдайлық … | the museum item itself is placed by pose (exact ornament); auto-padding on top for a tall сәукеле |
-| `footwear` | етік, мәсі | placed on the feet by pose |
+| `headwear` | сәукеле, тақия, бөрік, кимешек, жаулық, маңдайлық … | placed by pose, then the item area is redrawn by SD 1.5 with the museum item as IP-Adapter reference (perspective, volume, light); auto-padding on top for a tall сәукеле |
+| `footwear` | етік, мәсі | placed on the feet by pose and redrawn the same way |
 
 Pipeline (`vton_engine/pipeline.py`), models are moved to the GPU one at a time:
 1. photo → long side 1728–2400 px (small photos upscaled with Real-ESRGAN), human parsing, crop to the person;
@@ -175,9 +175,12 @@ almost the same quality), headwear/footwear 20–45 s; peak VRAM 3.6 GB; output 
 Known limits:
 - FASHN shortens long robes and dresses (көйлек, шапан) to about knee length; very wide old clothes can leave a pale
   "ghost" of the old sleeve that the refiner only partly repaints.
-- Headwear and footwear are the museum photos placed by pose with a redrawn seam, not generated: a profile view or a
-  covered face/feet is refused ("face not found" / "feet not found"). Кимешек and жаулық frame the face; fragments
-  (only the embroidered part) look like a frame.
+- Headwear and footwear are redrawn on the person (realistic), so the ornament is close to the museum item but not
+  pixel-exact; `VTON_ACCESSORY_MODE=exact` keeps the museum pixels (seam only). A profile view or a covered face/feet is
+  refused ("face not found" / "feet not found"). Fragments (only the embroidered part of a кимешек) look like a frame.
+- Tops are generated with the old garment masked out (no sleeve "ghosts"); dresses/trousers keep the body silhouette
+  (`VTON_SEG_FREE=0/1` forces one mode). Settings: `VTON_STEPS`, `VTON_ACCESSORY_STRENGTH` (0.85),
+  `VTON_ACCESSORY_CONTROL` (0.25), `VTON_ACCESSORY_REF` (0.8).
 - Teaching FASHN new categories needs real paired photos (see `vton_engine/train_lora.py`).
 - Windows: keep the project in a short path (e.g. `D:\mura-ger`). In very deep folders pip and the Hugging Face cache
   hit the 260-character path limit; then set `HF_HOME` to a short folder.

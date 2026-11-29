@@ -11,6 +11,7 @@ Everything is free and open:
   fashn-ai/fashn-human-parser       (see card)   human parsing (downloaded on first use)
   Real-ESRGAN x4plus                BSD-3        upscaler
   stable-diffusion-v1-5 + ControlNet tile v1.1   CreativeML OpenRAIL-M / OpenRAIL   refiner + seam harmonisation
+  h94/IP-Adapter (plus, SD 1.5)     Apache-2.0   museum item as image prompt when headwear/footwear is redrawn
 """
 from __future__ import annotations
 
@@ -68,6 +69,11 @@ def main() -> None:
             "vae/diffusion_pytorch_model.fp16.safetensors",
         ])
         snapshot_download(SD_TILE, allow_patterns=["config.json", "diffusion_pytorch_model.bin"])
+        print("IP-Adapter Plus SD 1.5 + image encoder (~2.6 GB) ...")
+        snapshot_download("h94/IP-Adapter", allow_patterns=[
+            "models/ip-adapter-plus_sd15.safetensors",
+            "models/image_encoder/config.json", "models/image_encoder/model.safetensors",
+        ])
 
     print("Human parser (first use) ...")
     try:
