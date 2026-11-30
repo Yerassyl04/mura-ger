@@ -182,8 +182,8 @@ Which exhibits get the AI button: all 169 were tried on test photos and rated by
 (colour histogram + DINOv2 similarity of the new item vs the museum cutout, 0–100; our own measure, not a
 benchmark). `vton_engine/quality.json` keeps the scores; `prepare_dataset.py` marks an exhibit `best` when it reaches
 65 (headwear, footwear) or 55 (clothing) and was not rejected by eye (`AI_REJECT`); 72 exhibits pass (scores 55–83).
-For the showcase the AI button is limited further to `AI_PICK`, 13 hand-picked best of them: 6 шапан, 3 көйлек,
-3 камзол, 1 сәукеле (no footwear). Empty `AI_PICK` = all 72.
+For the showcase the AI button is limited further to `AI_PICK`, 12 hand-picked best of them: 6 шапан, 3 көйлек,
+2 камзол, 1 сәукеле (no footwear). Empty `AI_PICK` = all 72.
 The others keep the ordinary photo try-on and stay in the catalogue. `MURA_VTON_ALL=1` (site) and `VTON_ALL=1`
 (engine) offer AI for all of them.
 
