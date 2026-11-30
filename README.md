@@ -2,7 +2,7 @@
 
 Available sections: national clothing, songs and kuis (ән-күй). Planned: jewelry, ornament (ою-өрнек), national games.
 
-**Live prototype:** https://reproduce-department-cooking-northeast.trycloudflare.com
+**Live prototype:** https://multimedia-perhaps-replica-translator.trycloudflare.com
 (a temporary Cloudflare Tunnel to the demo computer: it works while that computer runs MURA, and the address
 changes when the tunnel is restarted).
 
@@ -13,7 +13,7 @@ Requires Node.js 22.13 or newer. No packages need to be installed.
 npm start
 ```
 
-Then open http://localhost:8000 on the same computer (online: https://reproduce-department-cooking-northeast.trycloudflare.com).
+Then open http://localhost:8000 on the same computer (online: https://multimedia-perhaps-replica-translator.trycloudflare.com).
 To use a different port: `PORT=3000 npm start`.
 
 Opening `index.html` directly will not work: the site loads its data from the server.
