@@ -86,13 +86,13 @@ AI_REJECT = {
     "15032": "only a shirt fragment survived: the result is a crop top",
     "14444": "fur fragment on the collar turns into a stray patch",
 }
-# The showcase: AI try-on is offered only for these 12 (the highest-scoring of each kind, checked by eye;
+# The showcase: AI try-on is offered only for these 13 (the highest-scoring of each kind, checked by eye;
 # шапан, көйлек, камзол and one сәукеле, no footwear). When this set is not empty it replaces the score
 # threshold above; empty = threshold only.
 AI_PICK = {
     "130832", "131918", "94710", "99030", "130820", "124437",  # шапан (6)
     "130850", "130538", "133562",                              # көйлек (3)
-    "140952", "110424",                                        # камзол (2)
+    "140952", "106656", "110424",                              # камзол (3)
     "108169",                                                  # сәукеле (1)
 }
 
