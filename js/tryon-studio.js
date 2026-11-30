@@ -777,7 +777,7 @@
           const q = await fetch(`api/tryon/jobs/${j.id}`);
           s = await q.json().catch(() => ({ status: "failed" }));
           if (!q.ok) throw new Error(s.error || "status");
-          if (Date.now() - t0 > 12 * 60 * 1000) throw new Error("timeout");
+          if (Date.now() - t0 > 22 * 60 * 1000) throw new Error("timeout");
         }
         if (!st.alive) return;
         if (s.status !== "completed") throw new Error(s.error || "failed");

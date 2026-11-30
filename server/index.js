@@ -121,21 +121,22 @@ const server = http.createServer((req, res) => {
     const local = peer === "127.0.0.1" || peer === "::1" || peer === "::ffff:127.0.0.1";
     const cf = String(req.headers["cf-connecting-ip"] || "");
     const clientIp = local && /^[0-9a-fA-F:.]{3,45}$/.test(cf) ? cf : peer;
+    const who = tryon.visitor(req, clientIp); // лимит — браузерге (cookie), ортақ Wi-Fi-дағы бүкіл IP-ге емес
     const fail = (e) => { console.error(e); sendJson(res, 500, { error: "server" }); };
     if (req.method === "POST" && url.pathname === "/api/tryon") {
       return readJson(req, 36 * 1024 * 1024, (err, body) => {
         if (err) return sendJson(res, 400, { error: "bad" });
-        tryon.create(body, clientIp).then((out) => sendJson(res, out.status, out.body)).catch(fail);
+        tryon.create(body, who).then((out) => sendJson(res, out.status, out.body)).catch(fail);
       });
     }
     if (req.method === "GET" && url.pathname === "/api/tryon/health") {
+      if (who.isNew) res.setHeader("Set-Cookie", tryon.newCookie(req));
       return tryon.health().then((out) => sendJson(res, out.status, out.body)).catch(fail);
     }
     const m = /^\/api\/tryon\/jobs\/([a-f0-9]{6,40})(\/result)?$/.exec(url.pathname);
     if (req.method === "GET" && m) {
-      const ip = clientIp;
-      if (m[2]) return tryon.result(m[1], res, ip).catch(fail);
-      return tryon.status(m[1], ip).then((out) => sendJson(res, out.status, out.body)).catch(fail);
+      if (m[2]) return tryon.result(m[1], res, who).catch(fail);
+      return tryon.status(m[1], who).then((out) => sendJson(res, out.status, out.body)).catch(fail);
     }
     return sendJson(res, 404, { error: "not found" });
   }

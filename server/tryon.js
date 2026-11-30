@@ -16,8 +16,9 @@
  * Баптау (.env):
  *   MURA_VTON_URL — движоктың мекенжайы (әдепкі http://127.0.0.1:8001; "off" — мүмкіндікті өшіру)
  *
- * Қауіпсіздік: тек JPEG/PNG/WebP, көлемі шектеулі; бір IP-ден бір уақытта бір тапсырма, сағатына
- * шектеулі сан; кезекте ең көбі 4 тапсырма; нәтижені тек оны жасаған IP ала алады.
+ * Қауіпсіздік: тек JPEG/PNG/WebP, көлемі шектеулі; бір браузерден (кездейсоқ cookie, cookie жоқ болса — IP)
+ * бір уақытта бір тапсырма, сағатына шектеулі сан; бір IP-ге ортақ жоғары шек; кезекте ең көбі 4 тапсырма;
+ * нәтижені тек оны жасаған браузер ала алады.
  * Фотолар дискке жазылмайды және журналға түспейді; нәтиже 15 минуттан кейін жадтан өшіріледі.
  */
 const fs = require("node:fs");
@@ -31,14 +32,15 @@ const CATEGORIES_FILE = path.join(__dirname, "..", "vton_engine", "categories.js
 
 const LIMITS = {
   imageBytes: 12 * 1024 * 1024, // бір суреттің ең үлкен көлемі
-  perHour: 12,                  // бір IP-ден сағатына
+  perHour: 12,                  // бір браузерден сағатына
+  perHourIp: 60,                // бір IP-ден (ортақ Wi-Fi) сағатына
   queue: 4,                     // бір уақытта күтетін/орындалатын тапсырма
-  engineMs: 10 * 60 * 1000,     // бір генерацияның ең ұзақ уақыты
-  keepMs: 15 * 60 * 1000        // нәтиже жадта осыншама сақталады
+  engineMs: 20 * 60 * 1000,     // кезекті қоса есептегендегі ең ұзақ күту
+  keepMs: 15 * 60 * 1000        // дайын нәтиже жадта осыншама сақталады
 };
 
-const jobs = new Map(); // id -> { ip, status, created, image?, seconds? }
-const byIp = new Map(); // ip -> [уақыт белгілері]
+const jobs = new Map(); // id -> { owner, status, created, finished?, image?, seconds? }
+const byIp = new Map(); // owner немесе "ip:<мекенжай>" -> [уақыт белгілері]
 let categories = null;
 
 function loadCategories() {
@@ -66,7 +68,8 @@ function decodeImage(dataUrl) {
 }
 
 function cleanup(now) {
-  for (const [id, j] of jobs) if (now - j.created > LIMITS.keepMs) jobs.delete(id);
+  // a job still waiting for the GPU is never dropped; a finished one is kept for keepMs
+  for (const [id, j] of jobs) if (j.finished && now - j.finished > LIMITS.keepMs) jobs.delete(id);
   for (const [ip, list] of byIp) {
     const fresh = list.filter((t) => now - t < 3600e3);
     if (fresh.length) byIp.set(ip, fresh); else byIp.delete(ip);
@@ -139,17 +142,33 @@ async function runJob(id, person, exhibitId, photoKey) {
     job.status = "failed";
     job.error = e && e.message === "pose" ? "pose" : "engine";
   }
-  job.seconds = Math.round((Date.now() - t0) / 1000);
+  job.finished = Date.now();
+  job.seconds = Math.round((job.finished - t0) / 1000);
 }
 
-async function create(body, ip) {
+// Who is asking. People on one Wi-Fi share an IP, so the limits follow the browser: a random id in an
+// HttpOnly cookie, given out by /api/tryon/health before the first try-on. No cookie = the IP, as before.
+const COOKIE = "mura_tryon";
+function visitor(req, ip) {
+  const m = /(?:^|;\s*)mura_tryon=([a-f0-9]{32})(?:;|$)/.exec(String(req.headers.cookie || ""));
+  return m ? { owner: "b:" + m[1], ip, isNew: false } : { owner: "ip:" + ip, ip, isNew: true };
+}
+function newCookie(req) {
+  const https = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+  return `${COOKIE}=${crypto.randomBytes(16).toString("hex")}; Path=/api/tryon; Max-Age=86400; HttpOnly; SameSite=Lax${https}`;
+}
+
+async function create(body, { owner, ip }) {
   if (OFF) return { status: 503, body: { error: "disabled" } };
   const now = Date.now();
   cleanup(now);
   const active = [...jobs.values()].filter((j) => j.status === "queued" || j.status === "processing");
-  if (active.some((j) => j.ip === ip)) return { status: 429, body: { error: "busy" } };
+  if (active.some((j) => j.owner === owner)) return { status: 429, body: { error: "busy" } };
   if (active.length >= LIMITS.queue) return { status: 429, body: { error: "queue" } };
-  const recent = byIp.get(ip) || [];
+  const ipKey = "ip:" + ip;
+  const recent = byIp.get(owner) || [];
+  const recentIp = byIp.get(ipKey) || [];
+  if (recentIp.length >= LIMITS.perHourIp) return { status: 429, body: { error: "limit" } };
   if (recent.length >= LIMITS.perHour) return { status: 429, body: { error: "limit" } };
 
   const person = decodeImage(body && body.person);
@@ -160,22 +179,23 @@ async function create(body, ip) {
   const photoKey = keys.includes(body.photoKey) ? body.photoKey : keys[0];
 
   const id = crypto.randomBytes(8).toString("hex");
-  jobs.set(id, { ip, status: "queued", created: now });
+  jobs.set(id, { owner, status: "queued", created: now });
   recent.push(now);
-  byIp.set(ip, recent);
+  byIp.set(owner, recent);
+  if (ipKey !== owner) { recentIp.push(now); byIp.set(ipKey, recentIp); }
   runJob(id, person, exhibitId, photoKey); // фонда; күйі /jobs/:id арқылы
   return { status: 200, body: { id, category: info.category } };
 }
 
-async function status(id, ip) {
+async function status(id, { owner }) {
   const job = jobs.get(id);
-  if (!job || job.ip !== ip) return { status: 404, body: { error: "not found" } };
+  if (!job || job.owner !== owner) return { status: 404, body: { error: "not found" } };
   return { status: 200, body: { status: job.status, error: job.error, seconds: job.seconds } };
 }
 
-async function result(id, res, ip) {
+async function result(id, res, { owner }) {
   const job = jobs.get(id);
-  if (!job || job.ip !== ip || job.status !== "completed") {
+  if (!job || job.owner !== owner || job.status !== "completed") {
     res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
     return res.end('{"error":"not found"}');
   }
@@ -183,4 +203,4 @@ async function result(id, res, ip) {
   res.end(job.image);
 }
 
-module.exports = { enabled, health, create, status, result, _test: { decodeImage, exhibitInfo } };
+module.exports = { enabled, health, create, status, result, visitor, newCookie, _test: { decodeImage, exhibitInfo } };

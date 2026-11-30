@@ -187,6 +187,9 @@ For the showcase the AI button is limited further to `AI_PICK`, 12 hand-picked b
 The others keep the ordinary photo try-on and stay in the catalogue. `MURA_VTON_ALL=1` (site) and `VTON_ALL=1`
 (engine) offer AI for all of them.
 
+Limits of the site for AI try-on: one job at a time and 12 per hour per browser (a random HttpOnly cookie, no personal
+data; without cookies the IP is used), 60 per hour per IP, 4 jobs in the queue; jobs run one after another on the GPU.
+
 Known limits:
 - Outerwear (камзол, шапан, ...) is worn over the person's own clothes: their shirt and trousers are put back where
   the result would show bare skin.
