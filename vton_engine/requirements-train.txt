@@ -1,0 +1,4 @@
+# Only for the experimental train_lora.py (on top of requirements.txt)
+peft>=0.12
+bitsandbytes>=0.43
+lpips>=0.1.4

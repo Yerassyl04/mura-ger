@@ -1,0 +1,42 @@
+/* MURA — виртуалды киіп көру (js/tryon-studio.js) */
+.tos { display: grid; gap: 14px; margin-top: 16px; }
+.tos__tabs { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; justify-self: start; }
+.tos__tab { background: transparent; color: var(--text); border: 0; padding: 8px 16px; font: inherit; font-size: .92rem; cursor: pointer; }
+.tos__tab + .tos__tab { border-left: 1px solid var(--line); }
+.tos__tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+.tos__stage { position: relative; border-radius: var(--radius); overflow: hidden; background: #181716; border: 1px solid var(--line); }
+.tos__stage.is-drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.tos__canvas { display: block; width: 100%; height: auto; max-height: 72vh; object-fit: contain; touch-action: none; cursor: grab; }
+.tos__canvas:active { cursor: grabbing; }
+.tos__video { display: none; }
+.tos__empty { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px; display: grid; gap: 10px; justify-items: center; text-align: center;
+  background: linear-gradient(to top, rgba(0,0,0,.78), rgba(0,0,0,0)); }
+.tos__empty p { margin: 0; max-width: 34ch; color: var(--text); font-size: .95rem; }
+.tos__stage[data-empty="false"] .tos__empty { display: none; }
+.tos__status { position: absolute; top: 10px; left: 10px; right: 10px; margin: 0; font-size: .85rem; color: var(--text); pointer-events: none; }
+.tos__status:not(:empty) { background: rgba(0,0,0,.62); padding: 6px 10px; border-radius: var(--radius); justify-self: start; width: fit-content; max-width: calc(100% - 20px); }
+
+.tos__views { display: grid; gap: 6px; }
+.tos__views[hidden] { display: none; }
+.tos__label { font-size: .85rem; color: var(--muted); }
+.tos__views-list { display: flex; gap: 8px; flex-wrap: wrap; }
+.tos__view { width: 64px; height: 64px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.tos__view img { width: 100%; height: 100%; object-fit: contain; }
+.tos__view[aria-pressed="true"] { border-color: var(--accent); }
+
+.tos__controls { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.tos__range { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: .88rem; color: var(--muted); }
+.tos__range input { width: 100%; accent-color: var(--accent); }
+.tos__range output { min-width: 3.2em; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+
+.tos__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tos__actions [hidden] { display: none; }
+.tos__actions label.btn, .tos__empty label.btn { cursor: pointer; }
+.tos__hint { margin: 0; font-size: .82rem; color: var(--muted); }
+
+/* ЖИ нәтижесі: прогресс және «Дейін / Кейін» салыстыру */
+.tos__progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.tos__progress[hidden], .tos__compare[hidden] { display: none; }
+.tos__compare { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: .88rem; color: var(--muted); }
+.tos__compare input { width: 100%; accent-color: var(--accent); }

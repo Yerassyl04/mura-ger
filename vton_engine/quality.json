@@ -1,0 +1,1388 @@
+{
+ "3716": {
+  "type": "shekpen",
+  "category": "one-pieces",
+  "score": 43.6,
+  "runs": [
+   43.6
+  ]
+ },
+ "3746": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 35.4,
+  "runs": [
+   35.4
+  ]
+ },
+ "3806": {
+  "type": "shekpen",
+  "category": "one-pieces",
+  "score": 62.2,
+  "runs": [
+   62.2
+  ]
+ },
+ "3920": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 50.0,
+  "runs": [
+   50.0
+  ]
+ },
+ "3962": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 40.8,
+  "runs": [
+   40.8
+  ]
+ },
+ "3968": {
+  "type": "shekpen",
+  "category": "one-pieces",
+  "score": 39.1,
+  "runs": [
+   39.1
+  ]
+ },
+ "3980": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 50.2,
+  "runs": [
+   50.2
+  ]
+ },
+ "3998": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 45.0,
+  "runs": [
+   45.0
+  ]
+ },
+ "4004": {
+  "type": "shekpen",
+  "category": "one-pieces",
+  "score": 46.0,
+  "runs": [
+   46.0
+  ]
+ },
+ "5948": {
+  "type": "tymaq",
+  "category": "headwear",
+  "score": 74.8,
+  "runs": [
+   74.8
+  ]
+ },
+ "6146": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 48.3,
+  "runs": [
+   48.3
+  ]
+ },
+ "6152": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 58.6,
+  "runs": [
+   55.7,
+   61.5
+  ]
+ },
+ "6584": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 62.2,
+  "runs": [
+   62.2
+  ]
+ },
+ "7472": {
+  "type": "tymaq",
+  "category": "headwear",
+  "score": 70.7,
+  "runs": [
+   70.7
+  ]
+ },
+ "7940": {
+  "type": "masi",
+  "category": "footwear",
+  "score": 72.9,
+  "runs": [
+   72.9
+  ]
+ },
+ "7964": {
+  "type": "masi",
+  "category": "footwear",
+  "score": 60.2,
+  "runs": [
+   60.2
+  ]
+ },
+ "7982": {
+  "type": "zheide",
+  "category": "tops",
+  "score": 48.8,
+  "runs": [
+   48.8
+  ]
+ },
+ "7994": {
+  "type": "masi",
+  "category": "footwear",
+  "score": 69.6,
+  "runs": [
+   69.6
+  ]
+ },
+ "8000": {
+  "type": "shekpen",
+  "category": "one-pieces",
+  "score": 54.9,
+  "runs": [
+   54.9
+  ]
+ },
+ "8012": {
+  "type": "masi",
+  "category": "footwear",
+  "score": 32.6,
+  "runs": [
+   32.6
+  ]
+ },
+ "8024": {
+  "type": "shekpen",
+  "category": "one-pieces",
+  "score": 58.8,
+  "runs": [
+   58.8
+  ]
+ },
+ "8030": {
+  "type": "kupi",
+  "category": "one-pieces",
+  "score": 32.8,
+  "runs": [
+   32.8
+  ]
+ },
+ "8036": {
+  "type": "masi",
+  "category": "footwear",
+  "score": 65.7,
+  "runs": [
+   65.7
+  ]
+ },
+ "8354": {
+  "type": "shalbar",
+  "category": "bottoms",
+  "score": 0.0,
+  "runs": [
+   0.0
+  ]
+ },
+ "8462": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 50.7,
+  "runs": [
+   50.7
+  ]
+ },
+ "8774": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 55.9,
+  "runs": [
+   56.3,
+   55.5
+  ]
+ },
+ "8894": {
+  "type": "ishik",
+  "category": "one-pieces",
+  "score": 28.1,
+  "runs": [
+   28.1
+  ]
+ },
+ "8996": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 51.5,
+  "runs": [
+   52.3,
+   50.8
+  ]
+ },
+ "9170": {
+  "type": "takiya",
+  "category": "headwear",
+  "score": 78.2,
+  "runs": [
+   78.2
+  ]
+ },
+ "9194": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 49.2,
+  "runs": [
+   51.1,
+   47.3
+  ]
+ },
+ "9896": {
+  "type": "masi",
+  "category": "footwear",
+  "score": 75.3,
+  "runs": [
+   75.3
+  ]
+ },
+ "10514": {
+  "type": "takiya",
+  "category": "headwear",
+  "score": 72.5,
+  "runs": [
+   72.5
+  ]
+ },
+ "11240": {
+  "type": "ishik",
+  "category": "one-pieces",
+  "score": 44.9,
+  "runs": [
+   44.9
+  ]
+ },
+ "11246": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 50.0,
+  "runs": [
+   49.5,
+   50.4
+  ]
+ },
+ "11252": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 54.8,
+  "runs": [
+   54.8
+  ]
+ },
+ "11258": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 52.1,
+  "runs": [
+   70.2,
+   34.0
+  ]
+ },
+ "11540": {
+  "type": "takiya",
+  "category": "headwear",
+  "score": 73.1,
+  "runs": [
+   73.1
+  ]
+ },
+ "11744": {
+  "type": "zheide",
+  "category": "tops",
+  "score": 32.9,
+  "runs": [
+   32.9
+  ]
+ },
+ "11768": {
+  "type": "shalbar",
+  "category": "bottoms",
+  "score": 67.3,
+  "runs": [
+   67.3
+  ]
+ },
+ "11786": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 47.3,
+  "runs": [
+   47.3
+  ]
+ },
+ "11876": {
+  "type": "kezekei",
+  "category": "tops",
+  "score": 24.0,
+  "runs": [
+   25.7,
+   22.4
+  ]
+ },
+ "11960": {
+  "type": "qalpaq",
+  "category": "headwear",
+  "score": 63.8,
+  "runs": [
+   63.8
+  ]
+ },
+ "12536": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 51.4,
+  "runs": [
+   51.8,
+   51.0
+  ]
+ },
+ "12566": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 59.5,
+  "runs": [
+   59.5
+  ]
+ },
+ "12572": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 60.6,
+  "runs": [
+   52.2,
+   69.1
+  ]
+ },
+ "12590": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 65.1,
+  "runs": [
+   65.1
+  ]
+ },
+ "14114": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 46.4,
+  "runs": [
+   46.4
+  ]
+ },
+ "14138": {
+  "type": "borik",
+  "category": "headwear",
+  "score": 80.3,
+  "runs": [
+   80.3
+  ]
+ },
+ "14180": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 50.0,
+  "runs": [
+   49.5,
+   50.4
+  ]
+ },
+ "14186": {
+  "type": "takiya",
+  "category": "headwear",
+  "score": 74.6,
+  "runs": [
+   74.6
+  ]
+ },
+ "14408": {
+  "type": "zheide",
+  "category": "tops",
+  "score": 51.2,
+  "runs": [
+   51.2
+  ]
+ },
+ "14414": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 56.8,
+  "runs": [
+   56.8
+  ]
+ },
+ "14432": {
+  "type": "beshpet",
+  "category": "one-pieces",
+  "score": 64.7,
+  "runs": [
+   64.7
+  ]
+ },
+ "14444": {
+  "type": "ishik",
+  "category": "one-pieces",
+  "score": 57.2,
+  "runs": [
+   57.2
+  ]
+ },
+ "14450": {
+  "type": "shekpen",
+  "category": "one-pieces",
+  "score": 38.5,
+  "runs": [
+   38.5
+  ]
+ },
+ "14462": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 54.5,
+  "runs": [
+   54.3,
+   54.8
+  ]
+ },
+ "14774": {
+  "type": "ishik",
+  "category": "one-pieces",
+  "score": 38.5,
+  "runs": [
+   38.5
+  ]
+ },
+ "14864": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 44.7,
+  "runs": [
+   44.7
+  ]
+ },
+ "15032": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 40.1,
+  "runs": [
+   57.0,
+   23.2
+  ]
+ },
+ "15314": {
+  "type": "qalpaq",
+  "category": "headwear",
+  "score": 58.9,
+  "runs": [
+   58.9
+  ]
+ },
+ "15350": {
+  "type": "ishik",
+  "category": "one-pieces",
+  "score": 45.2,
+  "runs": [
+   45.2
+  ]
+ },
+ "15380": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 31.4,
+  "runs": [
+   31.4
+  ]
+ },
+ "15563": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 76.7,
+  "runs": [
+   76.7
+  ]
+ },
+ "47466": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 59.4,
+  "runs": [
+   62.0,
+   56.7
+  ]
+ },
+ "48580": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 40.3,
+  "runs": [
+   40.3
+  ]
+ },
+ "48637": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 67.6,
+  "runs": [
+   67.6
+  ]
+ },
+ "48798": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 59.5,
+  "runs": [
+   64.0,
+   54.9
+  ]
+ },
+ "48983": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 40.0,
+  "runs": [
+   40.0
+  ]
+ },
+ "49374": {
+  "type": "kasaba",
+  "category": "headwear",
+  "score": 60.4,
+  "runs": [
+   60.4
+  ]
+ },
+ "79601": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 68.6,
+  "runs": [
+   68.6
+  ]
+ },
+ "94692": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 54.5,
+  "runs": [
+   54.5
+  ]
+ },
+ "94710": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 64.7,
+  "runs": [
+   64.7
+  ]
+ },
+ "99030": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 61.6,
+  "runs": [
+   61.6
+  ]
+ },
+ "103648": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 52.1,
+  "runs": [
+   52.1
+  ]
+ },
+ "106650": {
+  "type": "ishik",
+  "category": "one-pieces",
+  "score": 56.3,
+  "runs": [
+   56.3
+  ]
+ },
+ "106656": {
+  "type": "kamzol",
+  "category": "tops",
+  "score": 60.4,
+  "runs": [
+   60.4
+  ]
+ },
+ "107157": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 55.5,
+  "runs": [
+   55.5
+  ]
+ },
+ "107409": {
+  "type": "mandailyq",
+  "category": "headwear",
+  "score": 63.1,
+  "runs": [
+   63.1
+  ]
+ },
+ "107415": {
+  "type": "mandailyq",
+  "category": "headwear",
+  "score": 48.0,
+  "runs": [
+   41.6,
+   54.3
+  ]
+ },
+ "107421": {
+  "type": "mandailyq",
+  "category": "headwear",
+  "score": 58.2,
+  "runs": [
+   58.2
+  ]
+ },
+ "107427": {
+  "type": "mandailyq",
+  "category": "headwear",
+  "score": 54.6,
+  "runs": [
+   50.2,
+   59.0
+  ]
+ },
+ "107433": {
+  "type": "mandailyq",
+  "category": "headwear",
+  "score": 59.0,
+  "runs": [
+   59.0
+  ]
+ },
+ "107439": {
+  "type": "mandailyq",
+  "category": "headwear",
+  "score": 61.2,
+  "runs": [
+   64.2,
+   58.2
+  ]
+ },
+ "107451": {
+  "type": "mandailyq",
+  "category": "headwear",
+  "score": 65.9,
+  "runs": [
+   65.9
+  ]
+ },
+ "107457": {
+  "type": "mandailyq",
+  "category": "headwear",
+  "score": 48.8,
+  "runs": [
+   44.3,
+   53.3
+  ]
+ },
+ "107463": {
+  "type": "shalbar",
+  "category": "bottoms",
+  "score": 42.5,
+  "runs": [
+   42.5
+  ]
+ },
+ "108096": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 62.3,
+  "runs": [
+   57.9,
+   66.8
+  ]
+ },
+ "108169": {
+  "type": "saukele",
+  "category": "headwear",
+  "score": 65.6,
+  "runs": [
+   65.6
+  ]
+ },
+ "108348": {
+  "type": "borik",
+  "category": "headwear",
+  "score": 68.8,
+  "runs": [
+   68.8
+  ]
+ },
+ "108438": {
+  "type": "beshpet",
+  "category": "one-pieces",
+  "score": 54.8,
+  "runs": [
+   54.8
+  ]
+ },
+ "108711": {
+  "type": "telpek",
+  "category": "headwear",
+  "score": 73.2,
+  "runs": [
+   73.2
+  ]
+ },
+ "110418": {
+  "type": "kezekei",
+  "category": "tops",
+  "score": 49.0,
+  "runs": [
+   49.0
+  ]
+ },
+ "110424": {
+  "type": "kamzol",
+  "category": "tops",
+  "score": 59.7,
+  "runs": [
+   59.7
+  ]
+ },
+ "111347": {
+  "type": "kezekei",
+  "category": "tops",
+  "score": 57.5,
+  "runs": [
+   65.6,
+   49.4
+  ]
+ },
+ "111365": {
+  "type": "kezekei",
+  "category": "tops",
+  "score": 50.5,
+  "runs": [
+   50.5
+  ]
+ },
+ "115759": {
+  "type": "zheide",
+  "category": "tops",
+  "score": 49.4,
+  "runs": [
+   49.4
+  ]
+ },
+ "115765": {
+  "type": "borik",
+  "category": "headwear",
+  "score": 76.1,
+  "runs": [
+   76.1
+  ]
+ },
+ "123876": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 64.7,
+  "runs": [
+   64.7
+  ]
+ },
+ "123888": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 71.2,
+  "runs": [
+   70.8,
+   71.5
+  ]
+ },
+ "123894": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 69.7,
+  "runs": [
+   69.7
+  ]
+ },
+ "123918": {
+  "type": "saukele",
+  "category": "headwear",
+  "score": 56.8,
+  "runs": [
+   47.8,
+   65.8
+  ]
+ },
+ "123930": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 56.6,
+  "runs": [
+   56.6
+  ]
+ },
+ "124437": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 57.7,
+  "runs": [
+   57.7
+  ]
+ },
+ "124482": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 31.3,
+  "runs": [
+   31.3
+  ]
+ },
+ "124536": {
+  "type": "tymaq",
+  "category": "headwear",
+  "score": 76.7,
+  "runs": [
+   76.7
+  ]
+ },
+ "124992": {
+  "type": "beshpet",
+  "category": "one-pieces",
+  "score": 47.7,
+  "runs": [
+   47.7
+  ]
+ },
+ "125028": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 14.6,
+  "runs": [
+   12.1,
+   17.1
+  ]
+ },
+ "125664": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 34.2,
+  "runs": [
+   27.6,
+   40.7
+  ]
+ },
+ "126404": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 67.0,
+  "runs": [
+   67.0
+  ]
+ },
+ "126650": {
+  "type": "zheide",
+  "category": "tops",
+  "score": 46.8,
+  "runs": [
+   46.8
+  ]
+ },
+ "126656": {
+  "type": "borik",
+  "category": "headwear",
+  "score": 75.2,
+  "runs": [
+   75.2
+  ]
+ },
+ "127436": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 56.8,
+  "runs": [
+   56.8
+  ]
+ },
+ "128642": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 52.5,
+  "runs": [
+   52.5
+  ]
+ },
+ "128708": {
+  "type": "ishik",
+  "category": "one-pieces",
+  "score": 54.2,
+  "runs": [
+   54.2
+  ]
+ },
+ "129674": {
+  "type": "takiya",
+  "category": "headwear",
+  "score": 64.4,
+  "runs": [
+   64.4
+  ]
+ },
+ "130538": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 67.9,
+  "runs": [
+   67.9
+  ]
+ },
+ "130574": {
+  "type": "qalpaq",
+  "category": "headwear",
+  "score": 79.6,
+  "runs": [
+   79.6
+  ]
+ },
+ "130652": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 68.2,
+  "runs": [
+   76.6,
+   59.9
+  ]
+ },
+ "130658": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 74.4,
+  "runs": [
+   74.4
+  ]
+ },
+ "130664": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 66.7,
+  "runs": [
+   69.0,
+   64.3
+  ]
+ },
+ "130670": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 50.2,
+  "runs": [
+   54.1,
+   46.4
+  ]
+ },
+ "130718": {
+  "type": "zheide",
+  "category": "tops",
+  "score": 61.6,
+  "runs": [
+   61.6
+  ]
+ },
+ "130790": {
+  "type": "zheide",
+  "category": "tops",
+  "score": 51.4,
+  "runs": [
+   51.4
+  ]
+ },
+ "130796": {
+  "type": "takiya",
+  "category": "headwear",
+  "score": 77.4,
+  "runs": [
+   77.4
+  ]
+ },
+ "130802": {
+  "type": "takiya",
+  "category": "headwear",
+  "score": 68.2,
+  "runs": [
+   68.2
+  ]
+ },
+ "130820": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 58.1,
+  "runs": [
+   58.1
+  ]
+ },
+ "130826": {
+  "type": "qalpaq",
+  "category": "headwear",
+  "score": 78.6,
+  "runs": [
+   78.6
+  ]
+ },
+ "130832": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 72.3,
+  "runs": [
+   72.3
+  ]
+ },
+ "130844": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 64.3,
+  "runs": [
+   64.3
+  ]
+ },
+ "130850": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 60.8,
+  "runs": [
+   68.2,
+   53.4
+  ]
+ },
+ "130856": {
+  "type": "kamzol",
+  "category": "tops",
+  "score": 58.1,
+  "runs": [
+   58.1
+  ]
+ },
+ "131150": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 56.9,
+  "runs": [
+   56.9
+  ]
+ },
+ "131264": {
+  "type": "beshpet",
+  "category": "one-pieces",
+  "score": 64.8,
+  "runs": [
+   64.8
+  ]
+ },
+ "131318": {
+  "type": "shalbar",
+  "category": "bottoms",
+  "score": 59.8,
+  "runs": [
+   59.8
+  ]
+ },
+ "131348": {
+  "type": "kamzol",
+  "category": "tops",
+  "score": 54.1,
+  "runs": [
+   54.1
+  ]
+ },
+ "131816": {
+  "type": "takiya",
+  "category": "headwear",
+  "score": 70.5,
+  "runs": [
+   70.5
+  ]
+ },
+ "131918": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 67.4,
+  "runs": [
+   67.4
+  ]
+ },
+ "131930": {
+  "type": "kamzol",
+  "category": "tops",
+  "score": 49.3,
+  "runs": [
+   49.3
+  ]
+ },
+ "131936": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 65.1,
+  "runs": [
+   65.1
+  ]
+ },
+ "131984": {
+  "type": "takiya",
+  "category": "headwear",
+  "score": 59.0,
+  "runs": [
+   59.0
+  ]
+ },
+ "132008": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 53.6,
+  "runs": [
+   61.3,
+   46.0
+  ]
+ },
+ "132392": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 65.1,
+  "runs": [
+   65.1
+  ]
+ },
+ "132410": {
+  "type": "tymaq",
+  "category": "headwear",
+  "score": 73.6,
+  "runs": [
+   73.6
+  ]
+ },
+ "132446": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 51.9,
+  "runs": [
+   51.9
+  ]
+ },
+ "133334": {
+  "type": "kamzol",
+  "category": "tops",
+  "score": 58.5,
+  "runs": [
+   58.5
+  ]
+ },
+ "133562": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 67.7,
+  "runs": [
+   69.0,
+   66.4
+  ]
+ },
+ "133646": {
+  "type": "borik",
+  "category": "headwear",
+  "score": 83.0,
+  "runs": [
+   83.0
+  ]
+ },
+ "134111": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 65.8,
+  "runs": [
+   58.0,
+   73.7
+  ]
+ },
+ "134628": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 52.4,
+  "runs": [
+   52.4
+  ]
+ },
+ "140844": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 51.2,
+  "runs": [
+   55.9,
+   46.5
+  ]
+ },
+ "140856": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 28.9,
+  "runs": [
+   28.9
+  ]
+ },
+ "140904": {
+  "type": "kimeshek",
+  "category": "headwear",
+  "score": 62.7,
+  "runs": [
+   62.7
+  ]
+ },
+ "140916": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 55.5,
+  "runs": [
+   55.5
+  ]
+ },
+ "140934": {
+  "type": "beldemshe",
+  "category": "bottoms",
+  "score": 77.8,
+  "runs": [
+   77.8
+  ]
+ },
+ "140952": {
+  "type": "kamzol",
+  "category": "tops",
+  "score": 64.0,
+  "runs": [
+   64.0
+  ]
+ },
+ "146698": {
+  "type": "masi",
+  "category": "footwear",
+  "score": 38.0,
+  "runs": [
+   38.0
+  ]
+ },
+ "193068": {
+  "type": "borik",
+  "category": "headwear",
+  "score": 73.3,
+  "runs": [
+   73.3
+  ]
+ },
+ "194007": {
+  "type": "ishik",
+  "category": "one-pieces",
+  "score": 24.2,
+  "runs": [
+   24.2
+  ]
+ },
+ "194672": {
+  "type": "shalbar",
+  "category": "bottoms",
+  "score": 62.5,
+  "runs": [
+   62.5
+  ]
+ },
+ "198491": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 53.3,
+  "runs": [
+   53.3
+  ]
+ },
+ "198521": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 41.8,
+  "runs": [
+   41.8
+  ]
+ },
+ "198581": {
+  "type": "zhauliq",
+  "category": "headwear",
+  "score": 63.4,
+  "runs": [
+   63.4
+  ]
+ },
+ "198587": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 53.0,
+  "runs": [
+   45.1,
+   60.9
+  ]
+ },
+ "198845": {
+  "type": "kezekei",
+  "category": "tops",
+  "score": 39.7,
+  "runs": [
+   39.7
+  ]
+ },
+ "198857": {
+  "type": "kezekei",
+  "category": "tops",
+  "score": 50.8,
+  "runs": [
+   61.4,
+   40.3
+  ]
+ },
+ "198869": {
+  "type": "koilek",
+  "category": "one-pieces",
+  "score": 40.5,
+  "runs": [
+   40.5
+  ]
+ },
+ "198875": {
+  "type": "saukele",
+  "category": "headwear",
+  "score": 62.1,
+  "runs": [
+   62.1
+  ]
+ },
+ "198893": {
+  "type": "shapan",
+  "category": "one-pieces",
+  "score": 31.9,
+  "runs": [
+   31.9
+  ]
+ },
+ "199031": {
+  "type": "takiya",
+  "category": "headwear",
+  "score": 36.9,
+  "runs": [
+   36.9
+  ]
+ }
+}
